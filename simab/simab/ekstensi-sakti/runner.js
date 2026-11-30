@@ -201,6 +201,11 @@
                 if (kode && kode.inp.value.trim()) return 'Kode COA sudah terisi (dilewati): ' + bersih(kode.inp.value, 70);
                 let cari = dialogDengan(/Cari Detail COA/i);
                 if (!cari) {
+                    const nl = temukan(/^Nilai\s*:?$/i, 'teks', dp);
+                    if (nl && (nl.inp.disabled || nl.inp.readOnly)) {
+                        const tb0 = [...dp.querySelectorAll('button')].filter(terlihat).find(b => /^\s*Tambah\s*$/i.test(b.textContent) && !b.disabled);
+                        if (tb0) { catat('  menekan Tambah (membuka baris detail baru) sebelum memilih'); klik(tb0); await tunggu(800); }
+                    }
                     const tb = [...dp.querySelectorAll('button')].filter(terlihat).find(b => /^\.{2,}$/.test(bersih(b.textContent, 10)));
                     if (!tb) throw new Error('Tombol "..." di sebelah Kode COA tidak ditemukan.');
                     klik(tb);
@@ -238,6 +243,9 @@
                 if (kunci(f.inp)) { catat('  isian di dialog:'); daftar().forEach(catat); throw new Error('Isian Nilai masih terkunci (lihat daftar isian di atas).'); }
                 isiNilai(f.inp, String(job.jumlah)); await tunggu(400);
                 if (f.inp.value.replace(/\D/g, '') !== String(job.jumlah).replace(/\D/g, '')) throw new Error('Nilai tidak diterima (berisi: ' + f.inp.value + ').');
+                const kd = temukan(/^Kode COA/i, 'teks', dp);
+                if (kd && !kd.inp.value.trim()) catat('  ! PERHATIAN: Kode COA di Detail COA masih kosong (detail belum menempel)');
+                else if (kd) catat('  Kode COA terisi: ' + bersih(kd.inp.value, 60));
                 const sisa = temukan(/Sisa Pagu/i, 'teks', dp);
                 return f.inp.value + (sisa ? ' | Sisa Pagu: ' + sisa.inp.value : '');
             });
