@@ -14,6 +14,9 @@
     // Perintah dari halaman SiMAB -> ekstensi -> tab SAKTI
     window.addEventListener('message', (e) => {
         const m = e.data;
+        if (e.source === window && m && m.simabCmd === 'ping-sakti') {      // klik penanda status di SiMAB: perbarui seketika
+            kirim(); window.postMessage({ simab: 'sakti-ack', cmd: 'ping-sakti', reqId: m.reqId, ok: true }, location.origin); return;
+        }
         if (e.source !== window || !m || !/^((kirim|lanjut|fokus)-sakti|reload-ekstensi)$/.test(m.simabCmd || '')) return;
         try {
             chrome.runtime.sendMessage({ type: m.simabCmd, job: m.job, reqId: m.reqId }, (r) => {
