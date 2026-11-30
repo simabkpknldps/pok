@@ -41,8 +41,12 @@
     function temukan(labelRe, jenis, root) {
         const r = root || akar(), teks = kumpulTeks(r);
         const sel = jenis === 'dropdown' ? 'p-dropdown' : jenis === 'kalender' ? 'p-calendar' : 'input, textarea';
+        // Halaman utama: isian di bawah judul "Cari Perintah Bayar" (kotak pencarian, ada juga yang berlabel "Uraian") bukan form rekam.
+        let batasBawah = Infinity;
+        if (r === document) { const h = teks.find(c => /^Cari Perintah Bayar$/i.test(c.t)); if (h) batasBawah = h.y1; }
         for (const el of r.querySelectorAll(sel)) {
             if (!terlihat(el)) continue;
+            if (batasBawah !== Infinity && el.getBoundingClientRect().top >= batasBawah - 2) continue;
             if (r === document && el.closest('.ui-dialog')) continue;          // halaman utama: abaikan isi dialog
             const inp = el.matches('input, textarea') ? el : el.querySelector('input, textarea');
             if (!inp) continue;
