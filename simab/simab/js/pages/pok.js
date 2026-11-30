@@ -940,42 +940,24 @@ function renderPok() {
             <td class="p-2 text-right whitespace-nowrap align-top" style="${sisaStyle}">${sisa.toLocaleString('id-ID')}</td>
             <td class="p-2 text-center whitespace-nowrap align-top" style="color: var(--label-secondary);">${i.sumber || '-'}</td>
             <td class="p-2 text-center whitespace-nowrap align-top">
-                ${(depth <= 6 && pokBolehTambahBaris()) ? `
-                    <button onclick="event.stopPropagation();openTambahBarisModal(${window.rawPokData.indexOf(i)})"
-                        class="w-6 h-6 inline-flex items-center justify-center rounded-md mr-1 transition" style="background: #34C759; color: #fff;" title="${POK_TINGKAT[depth + 1] ? 'Tambah ' + POK_TINGKAT[depth + 1].nama.toLowerCase() + ' di dalam baris ini' : 'Tambah baris'}">
-                        <i class="fa-solid fa-circle-plus text-[11px] leading-none w-[11px] text-center"></i>
-                    </button>` : ''}
-                ${isLeaf ? `
-                    <button onclick="event.stopPropagation();openRekamModal(${window.rawPokData.indexOf(i)})"
-                        class="w-6 h-6 inline-flex items-center justify-center rounded-md mr-1 transition" style="background: var(--ios-blue); color: #fff;" title="Rekam">
-                        <i class="fa-solid fa-plus text-[11px] leading-none w-[11px] text-center"></i>
-                    </button>
-                    <button onclick="event.stopPropagation();openDetilModal('${c}')" class="w-6 h-6 inline-flex items-center justify-center rounded-md mr-1 transition" style="background: var(--label); color: #fff;" title="Detil">
-                        <i class="fa-solid fa-exclamation text-[11px] leading-none w-[11px] text-center"></i>
-                    </button>
-                    <button onclick="event.stopPropagation();copyKodeAkun(${window.rawPokData.indexOf(i)})"
-                        class="w-6 h-6 inline-flex items-center justify-center rounded-md mr-1 transition" style="background: var(--ios-amber); color: #fff;" title="Salin kode akun lengkap">
-                        <i class="fa-solid fa-copy text-[11px] leading-none w-[11px] text-center"></i>
-                    </button>
-                    <button onclick="event.stopPropagation();pokUnduhKegiatan(${window.rawPokData.indexOf(i)})"
-                        class="w-6 h-6 inline-flex items-center justify-center rounded-md mr-1 transition" style="background: var(--ios-green); color: #fff;" title="Unduh daftar kegiatan (PDF / Excel)">
-                        <i class="fa-solid fa-download text-[11px] leading-none w-[11px] text-center"></i>
-                    </button>
-                    ${pokBolehTambahBaris() ? `<button onclick="event.stopPropagation();openEditPokModal(${window.rawPokData.indexOf(i)})"
-                        class="w-6 h-6 inline-flex items-center justify-center rounded-md mr-1 transition" style="background: var(--label-secondary); color: #fff;" title="Ubah Uraian/Pagu">
-                        <i class="fa-solid fa-pen text-[11px] leading-none w-[11px] text-center"></i>
-                    </button>` : ''}
-                    ${(localStorage.getItem('admin') === '1' || localStorage.getItem('superadmin') === '1') ? `
-                    <button onclick="event.stopPropagation();openBlokirModal(${window.rawPokData.indexOf(i)})"
-                        class="w-6 h-6 inline-flex items-center justify-center rounded-md transition" style="background: var(--ios-red); color: #fff;" title="Atur Blokir">
-                        <i class="fa-solid fa-ban text-[11px] leading-none w-[11px] text-center"></i>
-                    </button>` : ''}
-                ` : ''}
-                ${pokBolehTambahBaris() ? `
-                    <button onclick="event.stopPropagation();openHapusBarisModal(${window.rawPokData.indexOf(i)}, '${seksi}')"
-                        class="w-6 h-6 inline-flex items-center justify-center rounded-md ml-1 transition" style="background: #8E8E93; color: #fff;" title="Hapus baris ini${hasChildren ? ' beserta seluruh isinya' : ''}">
-                        <i class="fa-solid fa-trash text-[11px] leading-none w-[11px] text-center"></i>
-                    </button>` : ''}
+                ${(() => {
+                    // Aksi baris: satu tombol titik tiga membuka menu (gaya sama dengan halaman Kegiatan)
+                    const ix = window.rawPokData.indexOf(i);
+                    const mi = (ik, label, js, warna) => `<button type="button" class="kg-mi" onclick="event.stopPropagation();kgTutupMenu();${js}"><i class="fa-solid ${ik}"${warna ? ` style="color:${warna}"` : ''}></i><span>${label}</span></button>`;
+                    const it = [];
+                    if (depth <= 6 && pokBolehTambahBaris()) it.push(mi('fa-circle-plus', POK_TINGKAT[depth + 1] ? 'Tambah ' + POK_TINGKAT[depth + 1].nama.toLowerCase() + ' di dalam baris ini' : 'Tambah baris', `openTambahBarisModal(${ix})`, '#34C759'));
+                    if (isLeaf) {
+                        it.push(mi('fa-plus', 'Rekam', `openRekamModal(${ix})`, 'var(--ios-blue)'));
+                        it.push(mi('fa-circle-info', 'Detil', `openDetilModal('${c}')`, 'var(--label)'));
+                        it.push(mi('fa-copy', 'Salin kode akun lengkap', `copyKodeAkun(${ix})`, 'var(--ios-amber)'));
+                        it.push(mi('fa-download', 'Unduh daftar kegiatan (PDF / Excel)', `pokUnduhKegiatan(${ix})`, 'var(--ios-green)'));
+                        if (pokBolehTambahBaris()) it.push(mi('fa-pen', 'Ubah uraian/pagu', `openEditPokModal(${ix})`, 'var(--label-secondary)'));
+                        if (localStorage.getItem('admin') === '1' || localStorage.getItem('superadmin') === '1') it.push(mi('fa-ban', 'Atur blokir', `openBlokirModal(${ix})`, 'var(--ios-red)'));
+                    }
+                    const hapus = pokBolehTambahBaris() ? mi('fa-trash', 'Hapus baris' + (hasChildren ? ' beserta seluruh isinya' : ''), `openHapusBarisModal(${ix}, '${seksi}')`, '#ef4444') : '';
+                    if (!it.length && !hapus) return '';
+                    return `<button type="button" class="kg-btn-menu" title="Aksi" style="display:inline-flex;align-items:center;justify-content:center" onclick="event.stopPropagation();kgToggleMenu(this)"><i class="fa-solid fa-ellipsis-vertical"></i></button><div class="kg-menu" onclick="event.stopPropagation()">${it.join('')}${(it.length && hapus) ? '<div class="kg-mi-sep"></div>' : ''}${hapus}</div>`;
+                })()}
             </td>
         </tr>`;
     };
