@@ -27,10 +27,18 @@
         });
         return out;
     }
+    function komponenEl(el) { let p = el; while (p && p.tagName) { if (/^P-(DROPDOWN|CALENDAR|RADIOBUTTON|CHECKBOX|INPUTNUMBER|AUTOCOMPLETE)$/i.test(p.tagName)) return p; p = p.parentElement; } return null; }
     function labelGeo(el, teks) {
-        const r = el.getBoundingClientRect(), tinggi = Math.max(1, r.height);
+        const pc = komponenEl(el);
+        const radioAtauCek0 = el.type === 'radio' || el.type === 'checkbox';
+        if (pc && radioAtauCek0) {                      // label PrimeNG ada di dalam p-radiobutton / p-checkbox
+            const lb = pc.querySelector('label');
+            const tl = lb ? bersih(lb.textContent, 40) : '';
+            if (tl) return tl;
+        }
+        const r = (pc || el).getBoundingClientRect(), tinggi = Math.max(1, r.height);
         const sejajar = c => (Math.min(r.bottom, c.y2) - Math.max(r.top, c.y1)) > 0.4 * Math.min(tinggi, Math.max(1, c.y2 - c.y1));
-        const radioAtauCek = el.type === 'radio' || el.type === 'checkbox';
+        const radioAtauCek = radioAtauCek0;
         let terbaik = null, jarak = 1e9;
         teks.forEach(c => {
             if (!sejajar(c)) return;
@@ -58,7 +66,7 @@
             const teks = kumpulTeks(doc);
             doc.querySelectorAll('input, select, textarea').forEach(el => {
                 if (!terlihat(el) || el.type === 'hidden' || el.type === 'password') return;
-                const r = el.getBoundingClientRect(), kp = komponen(el);
+                const kpEl = komponenEl(el), r = (kpEl || el).getBoundingClientRect(), kp = komponen(el);
                 const d = { bingkai: i, tag: el.tagName.toLowerCase(), tipe: el.type || '', komponen: kp, label: labelGeo(el, teks),
                     x: Math.round(r.left), y: Math.round(r.top), readonly: !!el.readOnly, disabled: !!el.disabled,
                     placeholder: el.placeholder || '', kelas: bersih(el.getAttribute('class'), 50) };
@@ -80,6 +88,30 @@
         hasil.isian.sort((p, q) => (p.y - q.y) || (p.x - q.x));
         return hasil;
     }
+    const tunggu = ms => new Promise(r => setTimeout(r, ms));
+    async function pindaiDenganOpsi() {
+        const hasil = pindai();
+        const daftar = [...document.querySelectorAll('p-dropdown')].filter(p => terlihat(p));
+        let n = 0;
+        for (const p of daftar) {
+            const inp = p.querySelector('input'); if (inp && inp.disabled) continue;
+            const kotak = p.querySelector('.ui-dropdown') || p;
+            const r = p.getBoundingClientRect();
+            const d = hasil.isian.find(i => i.komponen === 'p-dropdown' && Math.abs(i.x - Math.round(r.left)) <= 2 && Math.abs(i.y - Math.round(r.top)) <= 2);
+            try {
+                kotak.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, view: window }));
+                await tunggu(350);
+                const item = [...document.querySelectorAll('.ui-dropdown-panel .ui-dropdown-items li, .ui-dropdown-items li')].filter(terlihat).map(li => bersih(li.textContent, 70));
+                if (d) d.opsi = item.slice(0, 60);
+                n++;
+                kotak.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, view: window }));   // tutup
+                await tunggu(120);
+            } catch (e) { if (d) d.opsi = ['(gagal dibaca: ' + e.message + ')']; }
+        }
+        document.body.click();
+        hasil.dropdownDibaca = n;
+        return hasil;
+    }
     function tampilkan() {
         let json;
         try { json = JSON.stringify(pindai(), null, 1); } catch (e) { json = 'Gagal memindai: ' + e.message; }
@@ -95,7 +127,10 @@
         const bt = document.createElement('button'); bt.textContent = 'Tutup'; bt.style.cssText = 'padding:6px 14px;border:1px solid #ccc;border-radius:8px;background:#fff;cursor:pointer';
         bs.onclick = () => { ta.select(); try { document.execCommand('copy'); bs.textContent = 'Tersalin'; } catch (e) { } };
         bt.onclick = () => w.remove();
-        baris.append(bs, bt); kotak.append(jd, ta, baris); w.append(kotak); document.body.appendChild(w); ta.select();
+        const bo = document.createElement('button'); bo.textContent = 'Baca opsi dropdown'; bo.title = 'Membuka tiap dropdown sebentar untuk membaca pilihannya (tanpa memilih apa pun)';
+        bo.style.cssText = 'padding:6px 14px;background:#16a34a;color:#fff;border:0;border-radius:8px;margin-right:6px;cursor:pointer';
+        bo.onclick = async () => { bo.disabled = true; bo.textContent = 'Membaca…'; try { ta.value = JSON.stringify(await pindaiDenganOpsi(), null, 1); } catch (e) { ta.value = 'Gagal: ' + e.message; } bo.textContent = 'Selesai'; ta.select(); };
+        baris.append(bo, bs, bt); kotak.append(jd, ta, baris); w.append(kotak); document.body.appendChild(w); ta.select();
     }
     try { chrome.runtime.onMessage.addListener((m) => { if (m && m.type === 'buka-pemindai') tampilkan(); }); } catch (e) { }
     const tb = document.createElement('button');
