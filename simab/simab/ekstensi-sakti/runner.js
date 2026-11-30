@@ -55,6 +55,7 @@
     async function pilihDropdown(labelRe, itemRe, root) {
         const f = await sampai(() => temukan(labelRe, 'dropdown', root), 4000);
         if (!f) throw new Error('Dropdown "' + labelRe + '" tidak ditemukan.');
+        if (f.inp.disabled) await sampai(() => !f.inp.disabled, 4000);     // sebagian dropdown baru terbuka setelah dropdown sebelumnya dipilih
         if (f.inp.disabled) throw new Error('Dropdown "' + f.label + '" masih terkunci.');
         klik(f.el.querySelector('.ui-dropdown') || f.el);
         const li = await sampai(() => [...document.querySelectorAll('.ui-dropdown-panel .ui-dropdown-items li')].filter(terlihat).find(x => itemRe.test(x.textContent)), 4000);
@@ -128,6 +129,10 @@
                 const dr = [/KPPN/i, /Cara Penarikan/i, /No\. ?Register/i].map(re => { const f = temukan(re, 'dropdown', document); return f ? bersih(f.el.textContent, 40) : '(tidak ditemukan)'; });
                 return dr.join(' | ');
             });
+            await langkah('No. Register = ' + (job.noRegister || '00000001'), async () => {
+                const tampil = await pilihDropdown(/No\. ?Register/i, new RegExp(String(job.noRegister || '00000001')), document);
+                await tunggu(800); return tampil;
+            });
             await langkah('Program = ' + job.program, () => pilihDropdown(/^Program$/i, new RegExp(job.program.replace(/\./g, '\\.'), 'i'), document));
             await langkah('NPWP: buka pencarian Wajib Pajak', async () => {
                 const f = temukan(/^NPWP$/i, 'teks', document); if (!f) throw new Error('Isian NPWP tidak ditemukan.');
@@ -185,7 +190,7 @@
 
     const CONTOH = {
         tanggal: new Date().toISOString().slice(0, 10), jenis: 'TUP', sumberDana: 'RM', program: '015.09.WA',
-        namaWP: 'pos', npwp: '', uraian: 'UJI COBA - jangan disimpan', aktifitas: '4701', kro: 'EBA', lokasi: '22.51',
+        noRegister: '00000001', namaWP: 'pos', npwp: '', uraian: 'UJI COBA - jangan disimpan', aktifitas: '4701', kro: 'EBA', lokasi: '22.51',
         akun: '521111', jumlah: 2000, itemUraian: '', itemPagu: 0, interkoneksi: ''
     };
     function panel() {
