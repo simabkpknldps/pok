@@ -43,7 +43,7 @@
         const sel = jenis === 'dropdown' ? 'p-dropdown' : jenis === 'kalender' ? 'p-calendar' : 'input, textarea';
         // Halaman utama: isian di bawah judul "Cari Perintah Bayar" (kotak pencarian, ada juga yang berlabel "Uraian") bukan form rekam.
         let batasBawah = Infinity;
-        if (r === document) { const h = teks.find(c => /^Cari Perintah Bayar$/i.test(c.t)); if (h) batasBawah = h.y1; }
+        if (r === document && jenis === 'teks') { const hs = teks.filter(c => /^Cari Perintah Bayar$/i.test(c.t)); if (hs.length) batasBawah = Math.max(...hs.map(c => c.y1)); }
         for (const el of r.querySelectorAll(sel)) {
             if (!terlihat(el)) continue;
             if (batasBawah !== Infinity && el.getBoundingClientRect().top >= batasBawah - 2) continue;
@@ -101,6 +101,10 @@
     }
     async function isiTeks(labelRe, nilai, jenis, root) {
         const f = await sampai(() => temukan(labelRe, jenis || 'teks', root), 4000);
+        if (!f) {
+            const lab = kumpulTeks(root || akar()).filter(c => /tanggal|uraian|npwp|jenis/i.test(c.t)).slice(0, 8).map(c => c.t + '@' + Math.round(c.y1)).join(', ');
+            catat('  diag: p-calendar terlihat=' + [...document.querySelectorAll('p-calendar')].filter(terlihat).length + ', dialog terbuka=' + [...document.querySelectorAll('.ui-dialog')].filter(terlihat).length + ', label dekat: ' + lab);
+        }
         if (!f) throw new Error('Isian "' + String(labelRe).replace(/^\/\^?|\$?\/[a-z]*$/g, '') + '" tidak ditemukan.');
         if (f.inp.disabled || f.inp.readOnly) throw new Error('Isian "' + f.label + '" terkunci.');
         if (jenis === 'kalender') await ketik(f.inp, String(nilai)); else isiNilai(f.inp, String(nilai));
