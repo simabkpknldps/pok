@@ -345,7 +345,8 @@
         if (!nama || saya !== nomorSusun) return;                                   // MAK berganti lagi saat menunggu
         const sekarang = urEl.value.trim();
         if (sekarang && sekarang !== terakhirAuto && sekarang !== ket0) return;   // sudah Anda ubah sendiri: jangan ditimpa
-        const baru = (awal + ' berupa ' + nama + (ket ? ' berupa ' + ket : '')).toLowerCase();
+        const kecil = (awal + ' berupa ' + nama + (ket ? ' berupa ' + ket : '')).toLowerCase();
+        const baru = kecil.charAt(0).toUpperCase() + kecil.slice(1);   // huruf besar hanya di awal kalimat
         urEl.value = baru; terakhirAuto = baru;
       };
       mkSel.addEventListener('change', susunUraian);
