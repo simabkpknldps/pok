@@ -306,7 +306,7 @@ function kgRenderTable(rows) {
 
         tr.innerHTML = `
             <td class="p-2.5 align-top">${r.B ?? ''}${kgSdBadge(r.B)}</td>
-            <td class="p-2.5 align-top">${r.S ? `<button type="button" class="kg-st-link text-left text-sky-700 hover:underline" data-link="${String(r.S).replace(/"/g, '&quot;')}" title="Lihat PDF Surat Tugas">${r.C ?? ''}</button>` : (r.C ?? '')}${r.SAKTI === 'sudah' ? ' <span class="kg-pil" style="background:#dcfce7;color:#166534;font-size:10.5px;padding:1px 7px;white-space:nowrap" title="Data ini sudah tercatat di SAKTI"><i class="fa-solid fa-check"></i> SAKTI</span>' : ''}</td>
+            <td class="p-2.5 align-top">${r.S ? `<button type="button" class="kg-st-link text-left text-sky-700 hover:underline" data-link="${String(r.S).replace(/"/g, '&quot;')}" title="Lihat PDF Surat Tugas">${r.C ?? ''}</button>` : (r.C ?? '')}${r.SAKTI === 'sudah' ? ' <span class="kg-sakti-badge" title="Data ini sudah tercatat di SAKTI"></span>' : ''}</td>
             <td class="p-2.5 align-top">${r.D ? `<button type="button" class="kg-pelaksana-link text-left" data-nama="${String(r.D).replace(/"/g, '&quot;')}" data-ini="${kgInisial(r.D)}">${r.D}</button>` : ''}</td>
             <td class="p-2.5 align-top">${r.E ?? ''}</td>
             <td class="p-2.5 align-top whitespace-nowrap">${formatDate(r.F)}</td>
