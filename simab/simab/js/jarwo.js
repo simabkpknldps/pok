@@ -324,15 +324,28 @@
       const ket0 = String(d.uraian || '').trim();
       const ket = ket0.replace(/^\s*belanja\s+(barang|modal|jasa|perjalanan dinas)\s*(untuk|berupa)?\s*/i, '').trim();
       let terakhirAuto = null;
-      const susunUraian = () => {
+      const cacheAkun = {};
+      const namaAkunDari = async (kode) => {      // nama akun = baris POK level akun (6 segmen pertama kode)
+        const kunci = String(kode).split('.').slice(0, 6).join('.');
+        const ada = all.concat(saran).find(x => x.kode === kunci && String(x.uraian || '').trim());
+        if (ada) return String(ada.uraian).trim();
+        if (cacheAkun[kunci] !== undefined) return cacheAkun[kunci];
+        let nama = '';
+        try { await waitSupabaseAuthReady(); const { data } = await sb.from('pok').select('uraian').eq('kantor_id', getKantorAktif()).eq('tahun', await getTahunAktif()).eq('kode', kunci).limit(1); nama = (data && data[0] && data[0].uraian || '').trim(); } catch (_) { }
+        cacheAkun[kunci] = nama; return nama;
+      };
+      let nomorSusun = 0;
+      const susunUraian = async () => {
         if (!urEl) return;
-        const kode = mkSel.value, r = all.concat(saran).find(x => x.kode === kode);
+        const kode = mkSel.value, saya = ++nomorSusun;
         const akun = (String(kode).match(/\d{6}/) || [''])[0];
         const awal = /^52/.test(akun) ? 'Belanja barang' : /^53/.test(akun) ? 'Belanja modal' : '';
-        if (!awal || !r) return;
+        if (!awal || !kode) return;
+        const nama = await namaAkunDari(kode);
+        if (!nama || saya !== nomorSusun) return;                                   // MAK berganti lagi saat menunggu
         const sekarang = urEl.value.trim();
         if (sekarang && sekarang !== terakhirAuto && sekarang !== ket0) return;   // sudah Anda ubah sendiri: jangan ditimpa
-        const baru = awal + ' berupa ' + String(r.uraian || '').trim() + (ket ? ' berupa ' + ket : '');
+        const baru = awal + ' berupa ' + nama + (ket ? ' berupa ' + ket : '');
         urEl.value = baru; terakhirAuto = baru;
       };
       mkSel.addEventListener('change', susunUraian);
