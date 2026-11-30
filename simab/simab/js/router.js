@@ -24,6 +24,7 @@ const PAGE_INIT = {
     pegawai_impor: () => window.initPegawaiImporPage && window.initPegawaiImporPage(),
     log: () => window.initLogPage && window.initLogPage(),
     monitoring: () => window.initMonitoringPage && window.initMonitoringPage(),
+    addon: () => window.initAddonPage && window.initAddonPage(),
     info: () => window.initInfoPage && window.initInfoPage(),
 };
 
@@ -55,7 +56,7 @@ window.getKantorAktif = getKantorAktif;
 
 // Menu yang boleh diakses user tingkat 'biasa'. Selain ini akan ditolak &
 // diarahkan ke halaman Perbantuan.
-const RESTRICTED_ALLOWED_PAGES = ['perjadin', 'referensi', 'perbantuan', 'info'];
+const RESTRICTED_ALLOWED_PAGES = ['perjadin', 'referensi', 'perbantuan', 'info', 'addon'];
 const RESTRICTED_DEFAULT_PAGE = 'perbantuan';
 
 async function navigate(page) {

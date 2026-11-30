@@ -943,7 +943,7 @@ async function refreshNotifikasi() {
             <div class="p-3 flex items-start gap-2 hover:bg-slate-50 cursor-pointer" onclick="notifDropdownOpen=false;document.getElementById('notif-dropdown').classList.add('hidden');bukaFiturUpdate('${u.id}')">
                 <div class="shrink-0" style="width:30px;height:30px;border-radius:9px;background:#e8f1fd;color:#0071e3;display:flex;align-items:center;justify-content:center"><i class="fa-solid fa-wand-magic-sparkles text-xs"></i></div>
                 <div class="flex-1 min-w-0">
-                    <p class="text-sm font-medium text-slate-700">Fitur baru: ${u.judul}</p>
+                    <p class="text-sm font-medium text-slate-700">${u.tanpaAwalan ? '' : 'Fitur baru: '}${u.judul}</p>
                     <p class="text-xs text-slate-500">${u.isi}</p>
                     <p class="text-[11px] text-slate-400 mt-0.5">${u.tanggal}</p>
                 </div>
