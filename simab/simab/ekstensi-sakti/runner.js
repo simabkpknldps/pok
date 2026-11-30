@@ -74,17 +74,34 @@
         await tunggu(300);
         if (!i.checked) throw new Error('Radio ' + labelRe + ' tidak terpilih.');
     }
+    // Kalender PrimeNG hanya memproses input yang didahului keydown -> ketik per karakter.
+    async function ketik(inp, teks) {
+        inp.focus();
+        const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+        setter.call(inp, ''); inp.dispatchEvent(new Event('input', { bubbles: true }));
+        let sofar = '';
+        for (const ch of String(teks)) {
+            inp.dispatchEvent(new KeyboardEvent('keydown', { key: ch, bubbles: true, cancelable: true }));
+            sofar += ch; setter.call(inp, sofar);
+            inp.dispatchEvent(new InputEvent('input', { data: ch, inputType: 'insertText', bubbles: true }));
+            inp.dispatchEvent(new KeyboardEvent('keyup', { key: ch, bubbles: true }));
+            await tunggu(15);
+        }
+        inp.dispatchEvent(new Event('change', { bubbles: true }));
+        inp.dispatchEvent(new Event('blur', { bubbles: true }));
+    }
     async function isiTeks(labelRe, nilai, jenis, root) {
         const f = await sampai(() => temukan(labelRe, jenis || 'teks', root), 4000);
         if (!f) throw new Error('Isian "' + labelRe + '" tidak ditemukan.');
         if (f.inp.disabled || f.inp.readOnly) throw new Error('Isian "' + f.label + '" terkunci.');
-        isiNilai(f.inp, String(nilai)); await tunggu(300);
+        if (jenis === 'kalender') await ketik(f.inp, String(nilai)); else isiNilai(f.inp, String(nilai));
+        await tunggu(400);
         if (bersih(f.inp.value, 200) !== bersih(String(nilai), 200)) throw new Error('Isian "' + f.label + '" tidak menerima nilai (berisi: ' + f.inp.value + ').');
         return f;
     }
     function tglSakti(v) {                          // "2026-11-30" atau "30 Nov 2026" -> "30 Nov 2026"
         const m = String(v).match(/^(\d{4})-(\d{2})-(\d{2})/);
-        return m ? (parseInt(m[3], 10) + ' ' + BULAN[parseInt(m[2], 10) - 1] + ' ' + m[1]) : String(v);
+        return m ? (m[3] + ' ' + BULAN[parseInt(m[2], 10) - 1] + ' ' + m[1]) : String(v);
     }
     function barisTabel(root) {
         return [...root.querySelectorAll('tbody tr')].filter(terlihat).map(tr => [...tr.cells].map(td => bersih(td.textContent, 70))).filter(c => c.join('').length > 0 && !/data kosong/i.test(c.join(' ')));
