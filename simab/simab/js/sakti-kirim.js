@@ -26,17 +26,52 @@
     window.saktiBisaKirim = bisaKirim;
     const hariIni = () => new Date().toISOString().slice(0, 10);
 
+    // Nama item dinormalkan. HARUS sama dengan nm di ekstensi-sakti/pilih.js.
+    const nmItem = s => String(s || '').toLowerCase().replace(/^\s*\d+\s*[-.]\s*/, '').replace(/\(\s*pagu dana[^)]*\)/g, '').replace(/[^a-z0-9]+/g, '');
+    const urutKode = k => parseInt(String(k).split('.').pop(), 10) || 0;
+
+    // Petunjuk pemilihan detail di SAKTI dari POK: sumber dana, nama detail, urutan di antara detail kembar (satu akun), nama RO/sub komponen.
+    async function petunjukDetail(mak) {
+        const kode = String(mak || '').trim(), segs = kode.split('.');
+        const h = { sd: '', uraian: '', ordinal: 0, kembar: 1, lok: { ro: segs[2] || '', komp: segs[3] || '', sub: segs[4] || '', roNama: '', subNama: '' } };
+        try {
+            await waitSupabaseAuthReady();
+            const kantor = getKantorAktif(), tahun = await getTahunAktif(), akunKode = segs.slice(0, 6).join('.');
+            const [det, atas] = await Promise.all([
+                sb.from('pok').select('kode,uraian,sd').eq('kantor_id', kantor).eq('tahun', tahun).like('kode', akunKode + '.%'),
+                sb.from('pok').select('kode,uraian').eq('kantor_id', kantor).eq('tahun', tahun).in('kode', [segs.slice(0, 3).join('.'), segs.slice(0, 5).join('.')])
+            ]);
+            const baris = (det.data || []).filter(r => r.kode.split('.').length === 7);
+            const aku = baris.find(r => r.kode === kode);
+            if (aku) {
+                h.sd = aku.sd || ''; h.uraian = String(aku.uraian || '').trim();
+                const kembar = baris.filter(r => nmItem(r.uraian) === nmItem(aku.uraian)).sort((x, y) => urutKode(x.kode) - urutKode(y.kode));
+                h.kembar = kembar.length || 1; h.ordinal = Math.max(0, kembar.findIndex(r => r.kode === kode));
+            }
+            (atas.data || []).forEach(r => { const n = r.kode.split('.').length; if (n === 3) h.lok.roNama = String(r.uraian || '').trim(); else if (n === 5) h.lok.subNama = String(r.uraian || '').trim(); });
+        } catch (_) { }
+        return h;
+    }
+
+    // d: {mak, jumlah, uraian, pelaksana, tglBayar, tglMulai, jenis, sd, rincian?:[{id,mak,jumlah,uraian,petunjuk?}]}
     function buatJob(d) {
-        const akun = akunDari(d.mak);
+        const rin = (d.rincian && d.rincian.length) ? d.rincian : [{ mak: d.mak, jumlah: d.jumlah, petunjuk: d.petunjuk, petunjukItem: d.petunjukItem }];
+        const akun = akunDari(rin[0].mak);
         let sd = String(d.sd || '').toUpperCase();
-        if (!sd) sd = /PNBP/i.test(d.mak) ? 'PNBP' : (/\bRM\b/i.test(d.mak) ? 'RM' : '');
+        if (!sd) sd = /PNBP/i.test(rin[0].mak) ? 'PNBP' : (/\bRM\b/i.test(rin[0].mak) ? 'RM' : '');
         let tgl = String(d.tglBayar || d.tglMulai || '').slice(0, 10);
         if (!/^\d{4}-\d{2}-\d{2}$/.test(tgl) || tgl > hariIni()) tgl = hariIni();
+        const details = rin.map(r => {
+            const p = r.petunjuk || {};
+            return { jumlah: Math.round(Number(r.jumlah) || 0), petunjukItem: String(p.uraian || r.petunjukItem || '').trim(), ordinal: p.ordinal || 0, kembar: p.kembar || 1, lok: p.lok || null, selaluCek: akun === '521115' };
+        });
+        const total = details.reduce((a, x) => a + x.jumlah, 0), p1 = details[0];
         return {
             tanggal: tgl, jenis: d.jenis === 'TUP' ? 'TUP' : 'UP', sumberDana: sd || 'RM', program: KONF.program, noRegister: KONF.noRegister,
             namaWP: String(d.pelaksana || '').trim(), npwp: '', uraian: String(d.uraian || '').replace(/^\s*\(SPBy-\d+\)\s*/i, '').trim(),
-            aktifitas: KONF.aktifitas, kro: KONF.kro, lokasi: KONF.lokasi, akun, jumlah: Math.round(Number(d.jumlah) || 0),
-            itemUraian: '', itemPagu: 0, petunjukItem: String(d.petunjukItem || '').trim(), interkoneksi: '', selaluCek: akun === '521115', simpanAkhir: true
+            aktifitas: KONF.aktifitas, kro: KONF.kro, lokasi: KONF.lokasi, akun, jumlah: p1.jumlah, jumlahTotal: total, details,
+            itemUraian: '', itemPagu: 0, petunjukItem: p1.petunjukItem, ordinal: p1.ordinal, kembar: p1.kembar, lok: p1.lok,
+            interkoneksi: '', selaluCek: akun === '521115', simpanAkhir: true
         };
     }
 
@@ -61,11 +96,13 @@
     }
     const tbl = (c, t) => `<button type="button" data-a="${c}" style="padding:7px 14px;border-radius:9px;border:0;cursor:pointer;margin:6px 6px 0 0;${c === 'tutup' || c === 'batal' ? 'background:#e2e8f0;color:#334155' : 'background:#0284c7;color:#fff'}">${t}</button>`;
 
-    async function tulisHasil(d, spby) {
+    async function tulisHasil(daftar, spby) {
         const n = String(spby).replace(/\D/g, '');
-        const dasar = String(d.uraian || '').replace(/^\s*\(SPBy-\d+\)\s*/i, '');
-        const { error } = await sb.from('kegiatan').update({ uraian: '(SPBy-' + n + ') ' + dasar, sakti_status: 'sudah', sakti_pada: new Date().toISOString() }).eq('id', d.id);
-        if (error) throw new Error(error.message);
+        for (const r of daftar) {
+            const dasar = String(r.uraian || '').replace(/^\s*\(SPBy-\d+\)\s*/i, '');
+            const { error } = await sb.from('kegiatan').update({ uraian: '(SPBy-' + n + ') ' + dasar, sakti_status: 'sudah', sakti_pada: new Date().toISOString() }).eq('id', r.id);
+            if (error) throw new Error(error.message);
+        }
         if (window.kgLoadData) try { window.kgLoadData(true); } catch (_) { }
     }
 
@@ -75,20 +112,24 @@
             if (!bisaKirim(d.mak)) { alert('Perjalanan dinas (akun 524) belum didukung untuk pencatatan otomatis ke SAKTI.'); return selesai({ status: 'tidak' }); }
             if (!(window.saktiAktif && window.saktiAktif())) { alert('Sesi SAKTI tidak aktif. Buka dan login SAKTI di tab lain, lalu coba lagi.'); return selesai({ status: 'tidak' }); }
             if (aktifReq) { alert('Masih ada proses SAKTI yang berjalan.'); return selesai({ status: 'tidak' }); }
+            if ((d.rincian || []).some(r => akunDari(r.mak) !== akunDari(d.mak) || !bisaKirim(r.mak))) { alert('Semua detail dalam satu SPBy harus satu akun yang sama (dan bukan akun 524).'); return selesai({ status: 'tidak' }); }
             const reqId = 'r' + Date.now() + '_' + (++reqSeq), k = kotak();
             aktifReq = reqId;
             let job = buatJob(d);
-            (async () => {   // sumber dana (RM/PNBP) dan nama detail POK sebagai petunjuk pemilihan detail COA
+            const rincian = (d.rincian && d.rincian.length) ? d.rincian : [{ id: d.id, mak: d.mak, jumlah: d.jumlah, uraian: d.uraian }];
+            (async () => {   // petunjuk pemilihan detail COA dari POK SiMAB: sumber dana, nama detail, urutan kembar, lokasi
                 try {
-                    await waitSupabaseAuthReady();
-                    const { data } = await sb.from('pok').select('sd,uraian').eq('kode', String(d.mak).trim()).eq('kantor_id', getKantorAktif()).eq('tahun', await getTahunAktif()).limit(1);
-                    if (data && data[0]) job = buatJob(Object.assign({}, d, { sd: d.sd || data[0].sd, petunjukItem: d.petunjukItem || data[0].uraian }));
+                    const hint = await Promise.all(rincian.map(r => petunjukDetail(r.mak)));
+                    const sds = [...new Set(hint.map(h => h.sd).filter(Boolean))];
+                    if (sds.length > 1) { aktifReq = null; k.tutup(); alert('Detail dalam satu SPBy berbeda sumber dana (' + sds.join(' dan ') + '). SAKTI hanya menerima satu sumber dana per perintah bayar; pisahkan menjadi SPBy sendiri.'); selesai({ status: 'tidak' }); return false; }
+                    job = buatJob(Object.assign({}, d, { sd: d.sd || sds[0] || '', rincian: rincian.map((r, i) => Object.assign({}, r, { petunjuk: hint[i] })) }));
                 } catch (_) { }
-            })().then(mulaiKirim);
+                return true;
+            })().then(ok => { if (ok) mulaiKirim(); });
             function mulaiKirim() {
             let batas = null;
             const akhiri = (hasil) => { clearTimeout(batas); delete dengar[reqId]; aktifReq = null; selesai(hasil); };
-            const jalan = (txt) => { k.isi(`<div style="font-weight:600;margin-bottom:6px">Mencatat ke SAKTI</div><div style="color:#475569">${esc(txt)}</div><div style="margin-top:10px;font-size:12px;color:#64748b">Jangan menutup tab SAKTI sampai selesai. Kegiatan: ${esc(job.uraian.slice(0, 80))} (Rp ${job.jumlah.toLocaleString('id-ID')})</div>`); };
+            const jalan = (txt) => { k.isi(`<div style="font-weight:600;margin-bottom:6px">Mencatat ke SAKTI</div><div style="color:#475569">${esc(txt)}</div><div style="margin-top:10px;font-size:12px;color:#64748b">Jangan menutup tab SAKTI sampai selesai. Kegiatan: ${esc(job.uraian.slice(0, 80))} (${job.details.length > 1 ? job.details.length + ' detail, ' : ''}Rp ${job.jumlahTotal.toLocaleString('id-ID')})</div>`); };
             const galat = (pesan, log) => {
                 const ekor = String(log || '').split('\n').slice(-18).join('\n');
                 const x = k.isi(`<div style="font-weight:600;color:#b91c1c;margin-bottom:6px">Gagal mencatat ke SAKTI</div><div style="color:#334155">${esc(pesan)}</div>${ekor ? `<details style="margin-top:8px;font-size:11px"><summary style="cursor:pointer;color:#64748b">Rincian langkah (untuk dikirim ke pengembang)</summary><pre style="white-space:pre-wrap;max-height:180px;overflow:auto;background:#0f172a;color:#e2e8f0;padding:8px;border-radius:8px;margin-top:4px;user-select:all">${esc(ekor)}</pre></details>` : ''}<div style="margin-top:8px;font-size:12px;color:#64748b">Data tetap tersimpan di SiMAB. Bisa dikirim ulang lewat menu aksi "Kirim ke SAKTI".</div>${tbl('tutup', 'Tutup')}`);
@@ -111,8 +152,8 @@
                     clearTimeout(batas);
                     try {
                         await waitSupabaseAuthReady();
-                        await tulisHasil(d, m.spby);
-                        const x = k.isi(`<div style="font-weight:600;color:#166534;margin-bottom:6px">✅ Tercatat di SAKTI</div><div>No. Perintah Bayar: <b>${esc(m.nomor || '')}</b></div><div style="margin-top:4px">Uraian di SiMAB kini diawali <b>(${esc(m.spby)})</b> dan ditandai sudah di SAKTI.</div><div style="margin-top:8px;font-size:12px;color:#64748b">Potongan pajak (bila ada) diisi manual di SAKTI.</div>${tbl('tutup', 'Tutup')}`);
+                        await tulisHasil(rincian.map(r => ({ id: r.id, uraian: r.uraian || d.uraian })), m.spby);
+                        const x = k.isi(`<div style="font-weight:600;color:#166534;margin-bottom:6px">✅ Tercatat di SAKTI</div><div>No. Perintah Bayar: <b>${esc(m.nomor || '')}</b></div><div style="margin-top:4px">${rincian.length > 1 ? rincian.length + ' kegiatan dalam paket ini: uraian' : 'Uraian'} di SiMAB kini diawali <b>(${esc(m.spby)})</b> dan ditandai sudah di SAKTI.</div><div style="margin-top:8px;font-size:12px;color:#64748b">Potongan pajak (bila ada) diisi manual di SAKTI.</div>${tbl('tutup', 'Tutup')}`);
                         x.querySelector('[data-a=tutup]').onclick = () => { k.tutup(); akhiri({ status: 'sukses', spby: m.spby, nomor: m.nomor }); };
                     } catch (e) { galat('Tersimpan di SAKTI (' + (m.nomor || '?') + ') tetapi gagal memperbarui SiMAB: ' + (e.message || e) + '. Isi manual: (' + m.spby + ').'); }
                 }
@@ -134,17 +175,41 @@
         kirimKegiatan(d).then(r => { if (r.status === 'sukses') info('✅ Tercatat di SAKTI sebagai ' + esc(r.spby) + '.'); else if (r.status === 'galat' || r.status === 'batal') info('⚠ Belum tercatat di SAKTI. Bisa dikirim lewat menu aksi "Kirim ke SAKTI".'); });
     };
 
-    // Tombol "Kirim ke SAKTI" di halaman Kegiatan: pilih UP/TUP lalu kirim
-    window.saktiKirimDenganJenis = function (row) {
+    // Baris kegiatan yang satu paket SPBy (kolom sakti_paket diisi Jarwo saat satu SPBy memuat beberapa detail).
+    async function muatPaket(id) {
+        try {
+            await waitSupabaseAuthReady();
+            const a = await sb.from('kegiatan').select('sakti_paket').eq('id', id).limit(1);
+            const paket = a.data && a.data[0] && a.data[0].sakti_paket;
+            if (!paket) return null;
+            const r = await sb.from('kegiatan').select('id,mak,jumlah,uraian,pelaksana,tgl_bayar,tgl_mulai,sakti_status').eq('sakti_paket', paket);
+            const list = (r.data || []).slice().sort((x, y) => (x.id === paket ? -1 : y.id === paket ? 1 : String(x.id).localeCompare(String(y.id))));
+            return list.length > 1 ? list : null;
+        } catch (_) { return null; }
+    }
+
+    // Tombol "Kirim ke SAKTI" di halaman Kegiatan: pilih UP/TUP lalu kirim (seluruh paket bila kegiatan ini bagian dari satu SPBy multi-detail)
+    window.saktiKirimDenganJenis = async function (row) {
         if (!bisaKirim(row.B)) { alert('Perjalanan dinas (akun 524) belum didukung untuk pencatatan otomatis ke SAKTI. Alurnya berbeda dan akan diatur terpisah.'); return; }
         if (!(window.saktiAktif && window.saktiAktif())) { alert('Sesi SAKTI tidak aktif. Buka dan login SAKTI di tab lain, lalu coba lagi.'); return; }
+        const paket = await muatPaket(row.A);
+        if (paket && paket.some(r => r.sakti_status === 'sudah')) { alert('Sebagian kegiatan dalam paket SPBy ini sudah tercatat di SAKTI. Periksa dulu agar tidak tercatat dua kali.'); return; }
+        if (paket && paket.some(r => akunDari(r.mak) !== akunDari(paket[0].mak))) { alert('Paket ini berisi akun berbeda; kirim manual.'); return; }
+        const total = paket ? paket.reduce((a, r) => a + (Number(r.jumlah) || 0), 0) : (Number(row.M) || 0);
         const k = kotak(), j = pref.jenis();
-        const x = k.isi(`<div style="font-weight:600;margin-bottom:6px">Kirim ke SAKTI</div><div style="color:#475569;font-size:13px">${esc(row.C)}<br>${esc(row.D)} · Rp ${(Number(row.M) || 0).toLocaleString('id-ID')}</div><div style="margin-top:10px">Jenis Perintah Bayar:
+        const ket = paket ? `<div style="margin-top:6px;font-size:12px;color:#0f766e">Satu SPBy memuat ${paket.length} detail:</div><ul style="margin:2px 0 0 16px;font-size:12px;color:#475569">${paket.map(r => `<li>${esc(r.mak)} · Rp ${(Number(r.jumlah) || 0).toLocaleString('id-ID')}</li>`).join('')}</ul>` : '';
+        const x = k.isi(`<div style="font-weight:600;margin-bottom:6px">Kirim ke SAKTI</div><div style="color:#475569;font-size:13px">${esc(row.C)}<br>${esc(row.D)} · Rp ${total.toLocaleString('id-ID')}</div>${ket}<div style="margin-top:10px">Jenis Perintah Bayar:
             <label style="margin-left:8px"><input type="radio" name="skj" value="UP" ${j === 'UP' ? 'checked' : ''}> UP</label>
             <label style="margin-left:8px"><input type="radio" name="skj" value="TUP" ${j === 'TUP' ? 'checked' : ''}> TUP</label></div>${tbl('kirim', 'Kirim')}${tbl('batal', 'Batal')}`);
         x.querySelector('[data-a=batal]').onclick = () => k.tutup();
         x.querySelector('[data-a=kirim]').onclick = () => {
             const jenis = x.querySelector('input[name=skj]:checked').value; k.tutup();
+            if (paket) {
+                const p0 = paket[0];
+                kirimKegiatan({ id: p0.id, mak: p0.mak, uraian: p0.uraian, pelaksana: p0.pelaksana, tglBayar: p0.tgl_bayar, tglMulai: p0.tgl_mulai, jumlah: total, jenis,
+                    rincian: paket.map(r => ({ id: r.id, mak: r.mak, jumlah: r.jumlah, uraian: r.uraian })) });
+                return;
+            }
             kirimKegiatan({ id: row.A, mak: row.B, sd: (window.kgSdUntuk ? window.kgSdUntuk(row.B) : ''), uraian: row.C, pelaksana: row.D, tglBayar: row.J, tglMulai: row.G, jumlah: row.M, jenis });
         };
     };

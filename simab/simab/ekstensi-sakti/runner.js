@@ -120,6 +120,83 @@
         return [...root.querySelectorAll('tbody tr')].filter(terlihat).map(tr => [...tr.cells].map(td => bersih(td.textContent, 70))).filter(c => c.join('').length > 0 && !/data kosong/i.test(c.join(' ')));
     }
 
+    // ---- langkah yang dipakai ulang (detail pertama maupun detail tambahan dalam satu SPBy) ----
+    const dialogDengan = (re) => [...document.querySelectorAll('.ui-dialog')].filter(terlihat).find(d => re.test(d.textContent));
+    const simpanDi = (d) => [...d.querySelectorAll('button')].filter(terlihat).filter(b => /^\s*Simpan\s*$/i.test(b.textContent) && !b.disabled).pop();
+
+    // Pilih baris di popup "Cari Detail COA" untuk satu detail. job: {jumlah, petunjukItem, ordinal, kembar, lok, uraian, selaluCek, itemUraian, itemPagu}
+    async function pilihDetailCOA(job) {
+        const dp = dialogDengan(/Pendetailan COA/i);
+        const kode = temukan(/^Kode COA/i, 'teks', dp);
+        if (kode && kode.inp.value.trim() && !job.__paksaPilih) return 'Kode COA sudah terisi (dilewati): ' + bersih(kode.inp.value, 70);
+        let cari = dialogDengan(/Cari Detail COA/i);
+        if (!cari) {
+            const nl = temukan(/^Nilai\s*:?$/i, 'teks', dp);
+            if (nl && (nl.inp.disabled || nl.inp.readOnly)) {
+                const tb0 = [...dp.querySelectorAll('button')].filter(terlihat).find(b => /^\s*Tambah\s*$/i.test(b.textContent) && !b.disabled);
+                if (tb0) { catat('  menekan Tambah (membuka baris detail baru) sebelum memilih'); klik(tb0); await tunggu(800); }
+            }
+            const tb = [...dp.querySelectorAll('button')].filter(terlihat).find(b => /^\.{2,}$/.test(bersih(b.textContent, 10)));
+            if (!tb) throw new Error('Tombol "..." di sebelah Kode COA tidak ditemukan.');
+            klik(tb);
+            cari = await sampai(() => dialogDengan(/Cari Detail COA/i), 6000);
+            if (!cari) throw new Error('Popup Cari Detail COA tidak muncul.');
+            await tunggu(1200);
+        }
+        const sorot = [...cari.querySelectorAll('tbody tr')].filter(terlihat).find(t => /highlight|selected/i.test(t.className));
+        const itemSorot = sorot ? bersih(sorot.cells[3] ? sorot.cells[3].textContent : '', 90) : '';
+        const basi = !!itemSorot && (job.__hindari || []).includes(itemSorot);   // sorotan sisa detail sebelumnya dalam SPBy yang sama
+        if (basi) catat('  sorotan lama (' + itemSorot + ') adalah detail sebelumnya: diabaikan');
+        if (sorot && !basi) { catat('  memakai baris yang sudah Anda pilih'); job.__item = itemSorot; await tekanTombol('Ok', cari); await tunggu(1000); return 'dipilih (dari sorotan Anda)'; }
+        if (job.itemUraian) {
+            const kotak = [...cari.querySelectorAll('input')].filter(terlihat).find(i => /kategori/i.test(i.placeholder || ''));
+            if (kotak) { isiNilai(kotak, job.itemUraian); await tunggu(200); const bc = tombolCari('Cari', cari); if (bc) { klik(bc); await tunggu(1500); } }
+        }
+        const bacaHalaman = () => [...cari.querySelectorAll('tbody tr')].filter(terlihat).map(tr => ({ tr, c: [...tr.cells].map(td => bersih(td.textContent, 90)) })).filter(o => o.c.join('').length > 0 && !/data kosong/i.test(o.c.join(' ')));
+        const tombolHal = (nama) => cari.querySelector('.ui-paginator-' + nama + ':not(.ui-state-disabled)');
+        const semua = []; let sebelumnya = '';
+        for (let h = 0; h < 10; h++) {
+            const pg = bacaHalaman(); const ciri = pg.map(o => o.c.join('|')).join('#');
+            if (ciri === sebelumnya) break; sebelumnya = ciri;
+            pg.forEach(o => semua.push({ c: o.c, hal: h }));
+            const nx = tombolHal('next'); if (!nx) break; klik(nx); await tunggu(600);
+        }
+        catat('  ' + semua.length + ' detail terbaca:'); semua.slice(0, 15).forEach(o => catat('   - ' + o.c.slice(3).join(' | ')));
+        const p = self.__skPilih.pilihBaris(semua, job);
+        if (p.ragu) throw new Error('RAGU: ' + p.alasan + ' Pilih sendiri barisnya di popup (sorot), lalu Lanjutkan.');
+        catat('  dipilih: ' + p.baris.c.slice(3).join(' | ') + ' (' + p.alasan + ')');
+        job.__item = p.baris.c[3];
+        const awal = cari.querySelector('.ui-paginator-first'); if (awal) { klik(awal); await tunggu(600); }
+        for (let i = 0; i < p.baris.hal; i++) { const nx = tombolHal('next'); if (nx) { klik(nx); await tunggu(600); } }
+        const tr = bacaHalaman().find(o => o.c.join('|') === p.baris.c.join('|'));
+        if (!tr) throw new Error('RAGU: baris terpilih tidak ditemukan ulang di popup. Pilih sendiri barisnya.');
+        klik(tr.tr.cells[0]); await tunggu(300);
+        await tekanTombol('Ok', cari); await tunggu(1000);
+        return 'dipilih';
+    }
+
+    // Isi kolom Nilai di dialog Pendetailan COA untuk satu detail.
+    async function isiNilaiDetail(job) {
+        const dp = dialogDengan(/Pendetailan COA/i); if (!dp) throw new Error('Dialog Pendetailan COA tidak terbuka.');
+        const kunci = (x) => x.disabled || x.readOnly;
+        const daftar = () => [...dp.querySelectorAll('input, textarea')].filter(terlihat).map(i => '   · ' + bersih(labelGeo(i, kumpulTeks(dp)), 40) + ' = "' + bersih(i.value, 40) + '"' + (kunci(i) ? ' [terkunci]' : ''));
+        let f = await sampai(() => temukan(/^Nilai\s*:?$/i, 'teks', dp), 4000);
+        if (!f) { catat('  isian di dialog:'); daftar().forEach(catat); throw new Error('Isian Nilai tidak ditemukan.'); }
+        if (kunci(f.inp)) {
+            catat('  Nilai terkunci; mencoba tombol Tambah di dialog Pendetailan');
+            const tb = [...dp.querySelectorAll('button')].filter(terlihat).find(b => /^\s*Tambah\s*$/i.test(b.textContent) && !b.disabled);
+            if (tb) { klik(tb); await tunggu(800); f = temukan(/^Nilai\s*:?$/i, 'teks', dp) || f; }
+        }
+        if (kunci(f.inp)) { catat('  isian di dialog:'); daftar().forEach(catat); throw new Error('Isian Nilai masih terkunci (lihat daftar isian di atas).'); }
+        isiNilai(f.inp, String(job.jumlah)); await tunggu(400);
+        if (f.inp.value.replace(/\D/g, '') !== String(job.jumlah).replace(/\D/g, '')) throw new Error('Nilai tidak diterima (berisi: ' + f.inp.value + ').');
+        const kd = temukan(/^Kode COA/i, 'teks', dp);
+        if (kd && !kd.inp.value.trim()) catat('  ! PERHATIAN: Kode COA di Detail COA masih kosong (detail belum menempel)');
+        else if (kd) catat('  Kode COA terisi: ' + bersih(kd.inp.value, 60));
+        const sisa = temukan(/Sisa Pagu/i, 'teks', dp);
+        return f.inp.value + (sisa ? ' | Sisa Pagu: ' + sisa.inp.value : '');
+    }
+
     async function jalankan(job) {
         log = []; akhir = { ok: false, pesan: 'belum selesai' }; const mulai = Date.now();
         try { catat('Versi ekstensi: ' + chrome.runtime.getManifest().version + ' | nama WP: "' + (job.namaWP || '') + '" | NPWP: "' + (job.npwp || '') + '"'); } catch (e) { }
@@ -215,71 +292,8 @@
                 const d = await sampai(() => dialogDengan(/Pendetailan COA/i), 6000);
                 if (!d) throw new Error('Dialog Pendetailan COA tidak muncul.'); return 'dialog terbuka';
             });
-            await langkah('Detail COA: pilih baris' + (job.itemUraian ? ' (kata kunci: ' + job.itemUraian + ')' : ' (otomatis dari uraian)'), async () => {
-                const dp = dialogDengan(/Pendetailan COA/i);
-                const kode = temukan(/^Kode COA/i, 'teks', dp);
-                if (kode && kode.inp.value.trim()) return 'Kode COA sudah terisi (dilewati): ' + bersih(kode.inp.value, 70);
-                let cari = dialogDengan(/Cari Detail COA/i);
-                if (!cari) {
-                    const nl = temukan(/^Nilai\s*:?$/i, 'teks', dp);
-                    if (nl && (nl.inp.disabled || nl.inp.readOnly)) {
-                        const tb0 = [...dp.querySelectorAll('button')].filter(terlihat).find(b => /^\s*Tambah\s*$/i.test(b.textContent) && !b.disabled);
-                        if (tb0) { catat('  menekan Tambah (membuka baris detail baru) sebelum memilih'); klik(tb0); await tunggu(800); }
-                    }
-                    const tb = [...dp.querySelectorAll('button')].filter(terlihat).find(b => /^\.{2,}$/.test(bersih(b.textContent, 10)));
-                    if (!tb) throw new Error('Tombol "..." di sebelah Kode COA tidak ditemukan.');
-                    klik(tb);
-                    cari = await sampai(() => dialogDengan(/Cari Detail COA/i), 6000);
-                    if (!cari) throw new Error('Popup Cari Detail COA tidak muncul.');
-                    await tunggu(1200);
-                }
-                const sorot = [...cari.querySelectorAll('tbody tr')].filter(terlihat).find(t => /highlight|selected/i.test(t.className));
-                if (sorot) { catat('  memakai baris yang sudah Anda pilih'); await tekanTombol('Ok', cari); await tunggu(1000); return 'dipilih (dari sorotan Anda)'; }
-                if (job.itemUraian) {
-                    const kotak = [...cari.querySelectorAll('input')].filter(terlihat).find(i => /kategori/i.test(i.placeholder || ''));
-                    if (kotak) { isiNilai(kotak, job.itemUraian); await tunggu(200); const bc = tombolCari('Cari', cari); if (bc) { klik(bc); await tunggu(1500); } }
-                }
-                const bacaHalaman = () => [...cari.querySelectorAll('tbody tr')].filter(terlihat).map(tr => ({ tr, c: [...tr.cells].map(td => bersih(td.textContent, 90)) })).filter(o => o.c.join('').length > 0 && !/data kosong/i.test(o.c.join(' ')));
-                const tombolHal = (nama) => cari.querySelector('.ui-paginator-' + nama + ':not(.ui-state-disabled)');
-                const semua = []; let sebelumnya = '';
-                for (let h = 0; h < 10; h++) {
-                    const pg = bacaHalaman(); const ciri = pg.map(o => o.c.join('|')).join('#');
-                    if (ciri === sebelumnya) break; sebelumnya = ciri;
-                    pg.forEach(o => semua.push({ c: o.c, hal: h }));
-                    const nx = tombolHal('next'); if (!nx) break; klik(nx); await tunggu(600);
-                }
-                catat('  ' + semua.length + ' detail terbaca:'); semua.slice(0, 15).forEach(o => catat('   - ' + o.c.slice(3).join(' | ')));
-                const p = self.__skPilih.pilihBaris(semua, job);
-                if (p.ragu) throw new Error('RAGU: ' + p.alasan + ' Pilih sendiri barisnya di popup (sorot), lalu Lanjutkan.');
-                catat('  dipilih: ' + p.baris.c.slice(3).join(' | ') + ' (' + p.alasan + ')');
-                const awal = cari.querySelector('.ui-paginator-first'); if (awal) { klik(awal); await tunggu(600); }
-                for (let i = 0; i < p.baris.hal; i++) { const nx = tombolHal('next'); if (nx) { klik(nx); await tunggu(600); } }
-                const tr = bacaHalaman().find(o => o.c.join('|') === p.baris.c.join('|'));
-                if (!tr) throw new Error('RAGU: baris terpilih tidak ditemukan ulang di popup. Pilih sendiri barisnya.');
-                klik(tr.tr.cells[0]); await tunggu(300);
-                await tekanTombol('Ok', cari); await tunggu(1000);
-                return 'dipilih';
-            });
-            await langkah('Nilai = ' + job.jumlah, async () => {
-                const dp = dialogDengan(/Pendetailan COA/i); if (!dp) throw new Error('Dialog Pendetailan COA tidak terbuka.');
-                const kunci = (x) => x.disabled || x.readOnly;
-                const daftar = () => [...dp.querySelectorAll('input, textarea')].filter(terlihat).map(i => '   · ' + bersih(labelGeo(i, kumpulTeks(dp)), 40) + ' = "' + bersih(i.value, 40) + '"' + (kunci(i) ? ' [terkunci]' : ''));
-                let f = await sampai(() => temukan(/^Nilai\s*:?$/i, 'teks', dp), 4000);
-                if (!f) { catat('  isian di dialog:'); daftar().forEach(catat); throw new Error('Isian Nilai tidak ditemukan.'); }
-                if (kunci(f.inp)) {
-                    catat('  Nilai terkunci; mencoba tombol Tambah di dialog Pendetailan');
-                    const tb = [...dp.querySelectorAll('button')].filter(terlihat).find(b => /^\s*Tambah\s*$/i.test(b.textContent) && !b.disabled);
-                    if (tb) { klik(tb); await tunggu(800); f = temukan(/^Nilai\s*:?$/i, 'teks', dp) || f; }
-                }
-                if (kunci(f.inp)) { catat('  isian di dialog:'); daftar().forEach(catat); throw new Error('Isian Nilai masih terkunci (lihat daftar isian di atas).'); }
-                isiNilai(f.inp, String(job.jumlah)); await tunggu(400);
-                if (f.inp.value.replace(/\D/g, '') !== String(job.jumlah).replace(/\D/g, '')) throw new Error('Nilai tidak diterima (berisi: ' + f.inp.value + ').');
-                const kd = temukan(/^Kode COA/i, 'teks', dp);
-                if (kd && !kd.inp.value.trim()) catat('  ! PERHATIAN: Kode COA di Detail COA masih kosong (detail belum menempel)');
-                else if (kd) catat('  Kode COA terisi: ' + bersih(kd.inp.value, 60));
-                const sisa = temukan(/Sisa Pagu/i, 'teks', dp);
-                return f.inp.value + (sisa ? ' | Sisa Pagu: ' + sisa.inp.value : '');
-            });
+            await langkah('Detail COA: pilih baris' + (job.itemUraian ? ' (kata kunci: ' + job.itemUraian + ')' : ' (otomatis dari nama detail POK / uraian)'), () => pilihDetailCOA(job));
+            await langkah('Nilai = ' + job.jumlah, () => isiNilaiDetail(job));
             catat('\n■ Berhenti di Nilai (' + Math.round((Date.now() - mulai) / 1000) + ' dtk). Klik Lanjutkan (resume) untuk Simpan detail & akun, atau Batal untuk membuang.');
             akhir = { ok: true };
         } catch (e) { akhir = { ok: false, pesan: e.message }; catat('\n■ BERHENTI: ' + e.message); }
@@ -291,46 +305,73 @@
         self.__skHasil = null; log = []; akhir = { ok: false, pesan: 'belum selesai' }; const mulai = Date.now();
         try { catat('LANJUTKAN (resume) - versi ' + chrome.runtime.getManifest().version); } catch (e) { }
         const langkah = async (nama, fn) => { catat('▶ ' + nama); try { const r = await fn(); catat('  ✓ ' + (r || 'ok')); return r; } catch (e) { catat('  ✗ ' + e.message); throw e; } };
-        const dialogDengan = (re) => [...document.querySelectorAll('.ui-dialog')].filter(terlihat).find(d => re.test(d.textContent));
-        const simpanDi = (d) => [...d.querySelectorAll('button')].filter(terlihat).filter(b => /^\s*Simpan\s*$/i.test(b.textContent) && !b.disabled).pop();
         try {
-            await langkah('Popup Cari Detail COA', async () => {
-                const cari = dialogDengan(/Cari Detail COA/i);
-                if (!cari) return 'tidak terbuka (dilewati)';
-                const sorot = [...cari.querySelectorAll('tbody tr')].filter(terlihat).find(t => /highlight|selected/i.test(t.className));
-                if (!sorot) throw new Error('Popup terbuka tetapi belum ada baris yang disorot. Pilih baris dulu.');
-                await tekanTombol('Ok', cari); await tunggu(1000); return 'Ok ditekan pada baris sorotan';
-            });
-            let dp = dialogDengan(/Pendetailan COA/i);
-            if (dp) {
-                await langkah('Periksa Detail COA & Nilai', async () => {
-                    const kd = temukan(/^Kode COA/i, 'teks', dp), nl = temukan(/^Nilai\s*:?$/i, 'teks', dp);
-                    if (!kd || !kd.inp.value.trim()) throw new Error('Kode COA di Detail COA masih kosong. Pilih detailnya dulu.');
-                    if (!nl) throw new Error('Isian Nilai tidak ditemukan.');
-                    if (!nl.inp.value.replace(/\D/g, '') || nl.inp.value.replace(/\D/g, '') === '0') {
-                        if (nl.inp.disabled || nl.inp.readOnly) throw new Error('Nilai kosong dan terkunci.');
-                        isiNilai(nl.inp, String(job.jumlah)); await tunggu(400);
-                    }
-                    return 'Kode COA ' + bersih(kd.inp.value, 50) + ' | Nilai ' + nl.inp.value;
-                });
-                await langkah('Simpan detail (di dialog Pendetailan COA)', async () => {
-                    const b = simpanDi(dp); if (!b) throw new Error('Tombol Simpan di dialog Pendetailan tidak ditemukan/nonaktif.');
-                    klik(b); await tunggu(2000);
-                    const msg = [...document.querySelectorAll('.ui-growl-message, .ui-toast-message, .ui-messages, .ui-message, [class*="toast"]')].filter(terlihat).map(x => bersih(x.textContent, 100)).filter(Boolean);
-                    if (msg.length) catat('  pesan SAKTI: ' + msg.join(' | '));
-                    return dialogDengan(/Pendetailan COA/i) ? 'dialog Pendetailan masih terbuka' : 'dialog Pendetailan tertutup';
-                });
-                dp = dialogDengan(/Pendetailan COA/i);
-                if (dp) {
-                    const baris = [...dp.querySelectorAll('tbody tr')].filter(terlihat).map(t => bersih(t.textContent, 110)).filter(t => t && !/data kosong/i.test(t));
-                    catat('  isi tabel Pendetailan: ' + (baris.length ? baris.join(' // ') : '(kosong)'));
-                    if (!baris.length) throw new Error('Tabel Pendetailan masih kosong setelah Simpan. Berhenti; kirim tangkapan layar.');
-                    await langkah('Tutup dialog Pendetailan', async () => {
-                        const x = [...dp.querySelectorAll('button')].filter(terlihat).find(b => /^\s*Keluar\s*$/i.test(b.textContent));
-                        if (!x) throw new Error('Tombol Keluar di dialog Pendetailan tidak ditemukan.');
-                        klik(x); await tunggu(1000); return 'ditutup';
+            // Satu SPBy bisa memuat beberapa detail (satu akun): ulangi Tambah > pilih detail > Nilai > Simpan detail untuk tiap detail.
+            const dets = (job.details && job.details.length) ? job.details : null;
+            const jmlDetail = dets ? dets.length : 1;
+            const kemajuan = job.__prog = job.__prog || { d: 0 };
+            for (; kemajuan.d < jmlDetail; kemajuan.d++) {
+                const n = kemajuan.d, dj = dets ? Object.assign({}, job, dets[n]) : job, tag = jmlDetail > 1 ? ' [detail ' + (n + 1) + ' dari ' + jmlDetail + ']' : '';
+                if (jmlDetail > 1 && job.__lapor) job.__lapor('Mengisi detail ' + (n + 1) + ' dari ' + jmlDetail + '...');
+                if (n > 0) {
+                    await langkah('Detail ' + (n + 1) + ': Tambah, pilih detail, isi Nilai' + tag, async () => {
+                        const dp0 = dialogDengan(/Pendetailan COA/i); if (!dp0) throw new Error('Dialog Pendetailan COA tidak terbuka untuk detail berikutnya.');
+                        if (kemajuan.tambah !== n && !dialogDengan(/Cari Detail COA/i)) {
+                            const tb = [...dp0.querySelectorAll('button')].filter(terlihat).find(b => /^\s*Tambah\s*$/i.test(b.textContent) && !b.disabled);
+                            if (tb) { klik(tb); await tunggu(900); catat('  Tambah ditekan (baris detail baru)'); } else catat('  tombol Tambah tidak aktif; dianggap baris baru sudah siap');
+                            kemajuan.tambah = n;
+                        }
+                        dj.__paksaPilih = true; dj.__hindari = (kemajuan.items || []).filter(Boolean);   // Kode COA bisa sama antar-detail: pilihan selalu lewat popup
+                        await pilihDetailCOA(dj);
+                        if (dj.__item && dj.__hindari.includes(dj.__item)) throw new Error('Detail "' + dj.__item + '" sudah dipakai di detail sebelumnya dalam SPBy ini. Berhenti agar tidak ganda.');
+                        (kemajuan.items = kemajuan.items || [])[n] = dj.__item || '';
+                        return await isiNilaiDetail(dj);
                     });
                 }
+                await langkah('Popup Cari Detail COA' + tag, async () => {
+                    const cari = dialogDengan(/Cari Detail COA/i);
+                    if (!cari) return 'tidak terbuka (dilewati)';
+                    const sorot = [...cari.querySelectorAll('tbody tr')].filter(terlihat).find(t => /highlight|selected/i.test(t.className));
+                    if (!sorot) throw new Error('Popup terbuka tetapi belum ada baris yang disorot. Pilih baris dulu.');
+                    await tekanTombol('Ok', cari); await tunggu(1000); return 'Ok ditekan pada baris sorotan';
+                });
+                let dp = dialogDengan(/Pendetailan COA/i);
+                if (!dp && n > 0) throw new Error('Dialog Pendetailan COA tertutup sebelum detail ke-' + (n + 1) + ' tersimpan.');
+                if (dp) {
+                    await langkah('Periksa Detail COA & Nilai' + tag, async () => {
+                        const kd = temukan(/^Kode COA/i, 'teks', dp), nl = temukan(/^Nilai\s*:?$/i, 'teks', dp);
+                        if (!kd || !kd.inp.value.trim()) throw new Error('Kode COA di Detail COA masih kosong. Pilih detailnya dulu.');
+                        if (!nl) throw new Error('Isian Nilai tidak ditemukan.');
+                        if (!nl.inp.value.replace(/\D/g, '') || nl.inp.value.replace(/\D/g, '') === '0') {
+                            if (nl.inp.disabled || nl.inp.readOnly) throw new Error('Nilai kosong dan terkunci.');
+                            isiNilai(nl.inp, String(dj.jumlah)); await tunggu(400);
+                        }
+                        if (n === 0 && job.__item) (kemajuan.items = kemajuan.items || [])[0] = job.__item;
+                        return 'Kode COA ' + bersih(kd.inp.value, 50) + ' | Nilai ' + nl.inp.value;
+                    });
+                    await langkah('Simpan detail (di dialog Pendetailan COA)' + tag, async () => {
+                        const b = simpanDi(dp); if (!b) throw new Error('Tombol Simpan di dialog Pendetailan tidak ditemukan/nonaktif.');
+                        klik(b); await tunggu(2000);
+                        const msg = [...document.querySelectorAll('.ui-growl-message, .ui-toast-message, .ui-messages, .ui-message, [class*="toast"]')].filter(terlihat).map(x => bersih(x.textContent, 100)).filter(Boolean);
+                        if (msg.length) catat('  pesan SAKTI: ' + msg.join(' | '));
+                        return dialogDengan(/Pendetailan COA/i) ? 'dialog Pendetailan masih terbuka' : 'dialog Pendetailan tertutup';
+                    });
+                    dp = dialogDengan(/Pendetailan COA/i);
+                    if (dp) {
+                        const baris = [...dp.querySelectorAll('tbody tr')].filter(terlihat).map(t => bersih(t.textContent, 110)).filter(t => t && !/data kosong/i.test(t));
+                        catat('  isi tabel Pendetailan: ' + (baris.length ? baris.join(' // ') : '(kosong)'));
+                        if (!baris.length) throw new Error('Tabel Pendetailan masih kosong setelah Simpan. Berhenti; kirim tangkapan layar.');
+                        if (baris.length < n + 1) throw new Error('Tabel Pendetailan hanya berisi ' + baris.length + ' baris, seharusnya minimal ' + (n + 1) + '. Berhenti agar tidak ada detail yang terlewat.');
+                    } else if (n < jmlDetail - 1) throw new Error('Dialog Pendetailan tertutup sendiri setelah Simpan detail ke-' + (n + 1) + '; detail berikutnya tidak bisa ditambahkan otomatis.');
+                } else if (n < jmlDetail - 1) throw new Error('Dialog Pendetailan COA tidak terbuka.');
+            }
+            {
+                const dp = dialogDengan(/Pendetailan COA/i);
+                if (dp) await langkah('Tutup dialog Pendetailan', async () => {
+                    const x = [...dp.querySelectorAll('button')].filter(terlihat).find(b => /^\s*Keluar\s*$/i.test(b.textContent));
+                    if (!x) throw new Error('Tombol Keluar di dialog Pendetailan tidak ditemukan.');
+                    klik(x); await tunggu(1000); return 'ditutup';
+                });
             }
             await langkah('Simpan akun (dialog Input/Ubah Akun Belanja)', async () => {
                 const da = dialogDengan(/Input\/Ubah Akun Belanja/i);
@@ -338,6 +379,7 @@
                 const jml = temukan(/^Jumlah/i, 'teks', da);
                 catat('  Jumlah akun: ' + (jml ? jml.inp.value : '?'));
                 if (jml && !jml.inp.value.replace(/\D/g, '').replace(/^0+$/, '')) throw new Error('Jumlah akun masih 0: detail belum tersimpan. Berhenti.');
+                if (jml && jmlDetail > 1 && job.jumlahTotal && Number(jml.inp.value.replace(/\D/g, '')) !== Number(job.jumlahTotal)) throw new Error('Jumlah akun di SAKTI (' + jml.inp.value + ') tidak sama dengan total detail di SiMAB (' + job.jumlahTotal + '). Berhenti; periksa tabel Pendetailan.');
                 const b = simpanDi(da); if (!b) throw new Error('Tombol Simpan akun tidak ditemukan.');
                 klik(b); await tunggu(2000);
                 return dialogDengan(/Input\/Ubah Akun Belanja/i) ? 'dialog akun masih terbuka' : 'dialog akun tertutup';
@@ -398,9 +440,12 @@
         try {
             lapor({ status: 'jalan', pesan: 'Membuka form Mencatat Perintah Bayar...' });
             if (!(await pastikanHalaman())) { lapor({ status: 'galat', pesan: 'Buka dulu menu Pembayaran > RUH Pembayaran > Mencatat Perintah Bayar di tab SAKTI.' }); return; }
-            lapor({ status: 'jalan', pesan: 'Mengisi form SAKTI...' });
-            const l1 = await jalankan(job);
-            if (!akhir.ok) { lapor({ status: RAGU.test(akhir.pesan) ? 'ragu' : 'galat', pesan: akhir.pesan, log: l1 }); return; }
+            job.__lapor = (t) => lapor({ status: 'jalan', pesan: t });
+            if (!job.__prog) {      // tahap isi form belum selesai (atau belum pernah jalan); bila sudah, lanjut dari detail yang tertunda
+                lapor({ status: 'jalan', pesan: 'Mengisi form SAKTI...' });
+                const l1 = await jalankan(job);
+                if (!akhir.ok) { lapor({ status: RAGU.test(akhir.pesan) ? 'ragu' : 'galat', pesan: akhir.pesan, log: l1 }); return; }
+            }
             lapor({ status: 'jalan', pesan: 'Menyimpan detail dan perintah bayar...' });
             const l2 = await lanjutkan(job);
             if (!akhir.ok) { lapor({ status: RAGU.test(akhir.pesan) ? 'ragu' : 'galat', pesan: akhir.pesan, log: l2 }); return; }
