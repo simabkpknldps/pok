@@ -15,41 +15,89 @@
     // ---- Alat bantu pengembangan: salin struktur form SAKTI (tanpa isi yang diketik) ----
     function terlihat(el) { return !!(el.offsetWidth || el.offsetHeight || el.getClientRects().length); }
     function bersih(t, n) { return String(t || '').replace(/\s+/g, ' ').trim().slice(0, n || 60); }
-    function labelDari(el) {
-        if (el.id) { const l = document.querySelector('label[for="' + CSS.escape(el.id) + '"]'); if (l) return bersih(l.textContent); }
-        if (el.getAttribute('aria-label')) return bersih(el.getAttribute('aria-label'));
-        const sel = el.closest('td,th,.ui-grid-col-4,.ui-grid-col-3,.form-group,.field,div');
-        let kiri = el.closest('td');
-        if (kiri && kiri.previousElementSibling) return bersih(kiri.previousElementSibling.textContent);
-        return sel ? bersih(sel.textContent, 50) : '';
+    // Label dicari dari POSISI di layar (SAKTI = Angular/PrimeNG, isian tanpa id/name).
+    function kumpulTeks(doc) {
+        const out = [];
+        doc.querySelectorAll('label,span,td,th,div,p,b,strong,legend,a,li').forEach(n => {
+            if (!terlihat(n)) return;
+            let t = ''; n.childNodes.forEach(c => { if (c.nodeType === 3) t += c.textContent; });
+            t = bersih(t, 60); if (t.length < 2) return;
+            const r = n.getBoundingClientRect();
+            out.push({ t, x1: r.left, x2: r.right, y1: r.top, y2: r.bottom });
+        });
+        return out;
+    }
+    function labelGeo(el, teks) {
+        const r = el.getBoundingClientRect(), tinggi = Math.max(1, r.height);
+        const sejajar = c => (Math.min(r.bottom, c.y2) - Math.max(r.top, c.y1)) > 0.4 * Math.min(tinggi, Math.max(1, c.y2 - c.y1));
+        const radioAtauCek = el.type === 'radio' || el.type === 'checkbox';
+        let terbaik = null, jarak = 1e9;
+        teks.forEach(c => {
+            if (!sejajar(c)) return;
+            const d = radioAtauCek ? c.x1 - r.right : r.left - c.x2;
+            if (d >= -6 && d < (radioAtauCek ? 160 : 320) && d < jarak) { jarak = d; terbaik = c; }
+        });
+        if (terbaik) return terbaik.t;
+        if (!radioAtauCek) {
+            teks.forEach(c => {
+                const d = r.top - c.y2;
+                if (d >= -4 && d < 40 && c.x1 <= r.right && c.x2 >= r.left && d < jarak) { jarak = d; terbaik = c; }
+            });
+        }
+        return terbaik ? terbaik.t : '';
+    }
+    function komponen(el) { let p = el; while (p && p.tagName) { if (/^P-/i.test(p.tagName)) return p.tagName.toLowerCase(); p = p.parentElement; } return ''; }
+    function dokumenDokumen() {
+        const daftar = [document];
+        document.querySelectorAll('iframe, frame').forEach(f => { try { if (f.contentDocument && f.contentDocument.body) daftar.push(f.contentDocument); } catch (e) { /* beda origin */ } });
+        return daftar;
     }
     function pindai() {
-        const hasil = { url: location.pathname, judul: document.title, waktu: new Date().toISOString(), isian: [], tombol: [], tajuk: [] };
-        document.querySelectorAll('input, select, textarea').forEach(el => {
-            if (!terlihat(el) || el.type === 'hidden' || el.type === 'password') return;
-            const d = { tag: el.tagName.toLowerCase(), tipe: el.type || '', id: el.id || '', name: el.name || '', label: labelDari(el),
-                placeholder: el.placeholder || '', readonly: !!el.readOnly, disabled: !!el.disabled, kelas: bersih(el.className, 80) };
-            if (el.tagName === 'SELECT') d.opsi = [...el.options].slice(0, 40).map(o => bersih(o.text, 50));
-            hasil.isian.push(d);
+        const hasil = { url: location.pathname, judul: document.title, waktu: new Date().toISOString(), isian: [], tombol: [], tajuk: [], kolomTabel: [], opsiTerbuka: [] };
+        dokumenDokumen().forEach((doc, i) => {
+            const teks = kumpulTeks(doc);
+            doc.querySelectorAll('input, select, textarea').forEach(el => {
+                if (!terlihat(el) || el.type === 'hidden' || el.type === 'password') return;
+                const r = el.getBoundingClientRect(), kp = komponen(el);
+                const d = { bingkai: i, tag: el.tagName.toLowerCase(), tipe: el.type || '', komponen: kp, label: labelGeo(el, teks),
+                    x: Math.round(r.left), y: Math.round(r.top), readonly: !!el.readOnly, disabled: !!el.disabled,
+                    placeholder: el.placeholder || '', kelas: bersih(el.getAttribute('class'), 50) };
+                if (el.name) d.name = el.name;
+                if (el.type === 'radio' || el.type === 'checkbox') d.dipilih = !!el.checked;
+                else if (kp === 'p-dropdown' || kp === 'p-autocomplete') { const w = el.closest(kp); d.tampil = bersih(w && w.textContent, 50); }
+                if (el.tagName === 'SELECT') d.opsi = [...el.options].slice(0, 40).map(o => bersih(o.text, 50));
+                hasil.isian.push(d);
+            });
+            doc.querySelectorAll('button, input[type=button], input[type=submit], [role=button]').forEach(el => {
+                if (!terlihat(el)) return;
+                const t = bersih(el.textContent || el.value, 40);
+                if (t && t !== 'ui-btn') { const r = el.getBoundingClientRect(); hasil.tombol.push({ bingkai: i, teks: t, x: Math.round(r.left), y: Math.round(r.top), dialog: !!el.closest('.ui-dialog') }); }
+            });
+            doc.querySelectorAll('h1,h2,h3,legend,.ui-panel-title,.ui-fieldset-legend,.ui-dialog-title').forEach(el => { if (terlihat(el)) hasil.tajuk.push(bersih(el.textContent, 60)); });
+            doc.querySelectorAll('th').forEach(el => { if (terlihat(el)) { const t = bersih(el.textContent, 40); if (t && !hasil.kolomTabel.includes(t)) hasil.kolomTabel.push(t); } });
+            doc.querySelectorAll('.ui-dropdown-items li, .ui-autocomplete-items li, .ui-listbox-item, p-dropdownitem li').forEach(el => { if (terlihat(el)) hasil.opsiTerbuka.push(bersih(el.textContent, 70)); });
         });
-        document.querySelectorAll('button, a.ui-button, input[type=button], input[type=submit], [role=button]').forEach(el => {
-            if (!terlihat(el)) return;
-            const t = bersih(el.textContent || el.value, 40);
-            if (t) hasil.tombol.push({ teks: t, id: el.id || '', kelas: bersih(el.className, 60) });
-        });
-        document.querySelectorAll('h1,h2,h3,legend,.ui-panel-title,.ui-fieldset-legend').forEach(el => { if (terlihat(el)) hasil.tajuk.push(bersih(el.textContent, 60)); });
+        hasil.isian.sort((p, q) => (p.y - q.y) || (p.x - q.x));
         return hasil;
     }
     function tampilkan() {
-        const json = JSON.stringify(pindai(), null, 1);
-        const w = document.createElement('div');
+        let json;
+        try { json = JSON.stringify(pindai(), null, 1); } catch (e) { json = 'Gagal memindai: ' + e.message; }
+        const lama = document.getElementById('sk-pemindai'); if (lama) lama.remove();
+        const w = document.createElement('div'); w.id = 'sk-pemindai';
         w.style.cssText = 'position:fixed;inset:0;z-index:2147483647;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;padding:20px';
-        w.innerHTML = '<div style="background:#fff;border-radius:12px;padding:16px;width:min(760px,95vw);font:13px sans-serif"><b>Struktur form SAKTI</b> (tanpa isian yang Anda ketik). Salin lalu tempel ke SiMAB/Claude.<textarea style="width:100%;height:320px;margin-top:8px;font:11px monospace"></textarea><div style="text-align:right;margin-top:8px"><button id="sk-salin" style="padding:6px 14px;background:#0071e3;color:#fff;border:0;border-radius:8px;margin-right:6px">Salin</button><button id="sk-tutup" style="padding:6px 14px;border:1px solid #ccc;border-radius:8px;background:#fff">Tutup</button></div></div>';
-        document.body.appendChild(w);
-        const ta = w.querySelector('textarea'); ta.value = json; ta.select();
-        w.querySelector('#sk-salin').onclick = () => { ta.select(); try { document.execCommand('copy'); } catch (e) { } };
-        w.querySelector('#sk-tutup').onclick = () => w.remove();
+        const kotak = document.createElement('div');
+        kotak.style.cssText = 'background:#fff;border-radius:12px;padding:16px;width:min(760px,95vw);font:13px sans-serif;color:#111';
+        const jd = document.createElement('b'); jd.textContent = 'Struktur form SAKTI (tanpa isian yang Anda ketik). Salin, lalu tempel ke Claude.';
+        const ta = document.createElement('textarea'); ta.style.cssText = 'width:100%;height:320px;margin-top:8px;font:11px monospace'; ta.value = json;
+        const baris = document.createElement('div'); baris.style.cssText = 'text-align:right;margin-top:8px';
+        const bs = document.createElement('button'); bs.textContent = 'Salin'; bs.style.cssText = 'padding:6px 14px;background:#0071e3;color:#fff;border:0;border-radius:8px;margin-right:6px;cursor:pointer';
+        const bt = document.createElement('button'); bt.textContent = 'Tutup'; bt.style.cssText = 'padding:6px 14px;border:1px solid #ccc;border-radius:8px;background:#fff;cursor:pointer';
+        bs.onclick = () => { ta.select(); try { document.execCommand('copy'); bs.textContent = 'Tersalin'; } catch (e) { } };
+        bt.onclick = () => w.remove();
+        baris.append(bs, bt); kotak.append(jd, ta, baris); w.append(kotak); document.body.appendChild(w); ta.select();
     }
+    try { chrome.runtime.onMessage.addListener((m) => { if (m && m.type === 'buka-pemindai') tampilkan(); }); } catch (e) { }
     const tb = document.createElement('button');
     tb.textContent = 'SiMAB: salin struktur form';
     tb.style.cssText = 'position:fixed;left:8px;bottom:8px;z-index:2147483000;padding:5px 10px;font:11px sans-serif;background:#0071e3;color:#fff;border:0;border-radius:8px;opacity:.85;cursor:pointer';
