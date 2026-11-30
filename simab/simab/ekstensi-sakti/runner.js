@@ -113,6 +113,7 @@
 
     async function jalankan(job) {
         log = []; const mulai = Date.now();
+        try { catat('Versi ekstensi: ' + chrome.runtime.getManifest().version + ' | nama WP: "' + (job.namaWP || '') + '" | NPWP: "' + (job.npwp || '') + '"'); } catch (e) { }
         const langkah = async (nama, fn) => { catat('▶ ' + nama); try { const r = await fn(); catat('  ✓ ' + (r || 'ok')); return r; } catch (e) { catat('  ✗ ' + e.message); throw e; } };
         try {
             if (!/Mencatat Perintah Bayar/i.test(document.title) && !document.body.innerText.includes('Detail Perintah Bayar')) throw new Error('Buka dulu menu Pembayaran > RUH Pembayaran > Mencatat Perintah Bayar.');
@@ -206,14 +207,15 @@
 
     const CONTOH = {
         tanggal: new Date().toISOString().slice(0, 10), jenis: 'TUP', sumberDana: 'RM', program: '015.09.WA',
-        noRegister: '00000001', namaWP: 'pos', npwp: '', uraian: 'UJI COBA - jangan disimpan', aktifitas: '4701', kro: 'EBA', lokasi: '22.51',
+        noRegister: '00000001', namaWP: 'Kantor Pos Denpasar', npwp: '', uraian: 'UJI COBA - jangan disimpan', aktifitas: '4701', kro: 'EBA', lokasi: '22.51',
         akun: '521111', jumlah: 2000, itemUraian: '', itemPagu: 0, interkoneksi: ''
     };
     function panel() {
         const lama = document.getElementById('sk-rn'); if (lama) { lama.remove(); return; }
         const w = document.createElement('div'); w.id = 'sk-rn';
         w.style.cssText = 'position:fixed;right:12px;bottom:44px;z-index:2147483646;width:430px;background:#fff;border:1px solid #cbd5e1;border-radius:12px;padding:12px;font:12px sans-serif;color:#111;box-shadow:0 10px 30px rgba(0,0,0,.25)';
-        const jd = document.createElement('b'); jd.textContent = 'Uji isi form (TANPA Simpan)';
+        const jd = document.createElement('b'); let ver = '?'; try { ver = chrome.runtime.getManifest().version; } catch (e) { }
+        jd.textContent = 'Uji isi form (TANPA Simpan) - v' + ver;
         const ta = document.createElement('textarea'); ta.style.cssText = 'width:100%;height:150px;margin-top:6px;font:11px monospace'; ta.value = JSON.stringify(CONTOH, null, 1);
         const lg = document.createElement('pre'); lg.id = 'sk-rn-log'; lg.style.cssText = 'height:190px;overflow:auto;background:#0f172a;color:#e2e8f0;padding:8px;border-radius:8px;margin:8px 0;white-space:pre-wrap;font:11px monospace';
         const b1 = document.createElement('button'); b1.textContent = 'Jalankan'; b1.style.cssText = 'padding:6px 14px;background:#16a34a;color:#fff;border:0;border-radius:8px;margin-right:6px;cursor:pointer';
