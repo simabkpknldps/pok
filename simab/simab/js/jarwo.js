@@ -273,6 +273,7 @@
     } else if (jenis === 'kuitansi') {
       body = field('Uraian', id + 'ur', d.uraian) + field('Penyedia / Rekanan', id + 'pv', d.rekanan_cocok || d.penyedia) +
         (d.penyedia && !d.rekanan_cocok ? '<div style="font-size:11px;color:#b45309">⚠ Belum ada di Referensi › Rekanan (nama dicatat apa adanya)</div>' : '') +
+        field('No. SPBy SAKTI (bila sudah ada, mis. 1052)', id + 'sb', '') +
         field('Jumlah', id + 'jm', d.jumlah_total, 'number') +
         `<div class="row"><div>${field('Tgl kuitansi/nota', id + 'tk', d.tanggal_dokumen || d.tgl_bayar, 'date')}</div><div>${field('Tgl bayar', id + 'tb', d.tgl_bayar || d.tanggal_dokumen, 'date')}</div></div>` +
         `<label>Lokasi</label><input id="${id}lk" value="${esc(String(d.tujuan || '').split(',')[0])}" placeholder="Ketik lokasi atau pilih di bawah"><select id="${id}lks" style="margin-top:4px"><option value="">— pilih lokasi yang pernah dipakai —</option></select>` +
@@ -335,7 +336,7 @@
     };
     c.querySelector('#' + id + 'ok').onclick = async function () {
       this.disabled = true;
-      try { if (jenis === 'surat_tugas') { const dup = await cekSTGanda(v('ur')); if (dup.length && !confirm('Nomor ST "' + v('ur') + '" sudah tercatat di ' + dup.length + ' kegiatan (' + dup.slice(0, 3).map(x => x.pelaksana).join(', ') + '). Tetap simpan?')) { this.disabled = false; return; } } const ring = ringkasan(jenis, c, id, v); await simpan(jenis, c, id, v, d); c.innerHTML = '<b>✅ Tersimpan.</b>' + ring + (d._stOk ? '<div style="font-size:12px;color:#166534;margin-top:4px">📎 PDF ST tersimpan di Google Drive (bisa dibuka dari uraian di halaman Kegiatan).</div>' : '') + (d._stGagal ? '<div style="font-size:12px;color:#b45309;margin-top:4px">⚠ Kegiatan tersimpan, tetapi PDF ST belum terunggah ke Drive: ' + esc(d._stGagal) + '</div>' : ''); c.querySelectorAll('a[data-q]').forEach(a => { a.onclick = e => { e.preventDefault(); bukaCari(a.dataset.q); }; }); if (window.kgLoadData) try { kgLoadData(true); } catch (_) {} }
+      try { if (jenis === 'surat_tugas') { const dup = await cekSTGanda(v('ur')); if (dup.length && !confirm('Nomor ST "' + v('ur') + '" sudah tercatat di ' + dup.length + ' kegiatan (' + dup.slice(0, 3).map(x => x.pelaksana).join(', ') + '). Tetap simpan?')) { this.disabled = false; return; } } const ring = ringkasan(jenis, c, id, v); await simpan(jenis, c, id, v, d); c.innerHTML = '<b>✅ Tersimpan.</b>' + ring + (d._stOk ? '<div style="font-size:12px;color:#166534;margin-top:4px">📎 PDF ST tersimpan di Google Drive (bisa dibuka dari uraian di halaman Kegiatan).</div>' : '') + (d._stGagal ? '<div style="font-size:12px;color:#b45309;margin-top:4px">⚠ Kegiatan tersimpan, tetapi PDF ST belum terunggah ke Drive: ' + esc(d._stGagal) + '</div>' : '') + (d._kuitOk ? '<div style="font-size:12px;color:#166534;margin-top:4px">📎 Kuitansi tersimpan di Google Drive dan tertaut ke kegiatan (tombol Dokumen PDF).</div>' : '') + (d._kuitGagal ? '<div style="font-size:12px;color:#b45309;margin-top:4px">⚠ Kegiatan tersimpan, tetapi kuitansi belum terunggah ke Drive: ' + esc(d._kuitGagal) + ' (bisa diunggah ulang lewat Dokumen PDF).</div>' : ''); c.querySelectorAll('a[data-q]').forEach(a => { a.onclick = e => { e.preventDefault(); bukaCari(a.dataset.q); }; }); if (window.kgLoadData) try { kgLoadData(true); } catch (_) {} }
       catch (e) { alert('Gagal menyimpan: ' + e.message); this.disabled = false; }
     };
   }
@@ -429,12 +430,21 @@
       const mak = v('mk').trim(); if (!mak) throw new Error('MAK wajib diisi');
       if (/52411[13]/.test(mak)) throw new Error('MAK perjadin (524111/524113) direkam lewat Surat Tugas.');
       const tb = v('tb') || v('tk') || today, tk = v('tk') || tb;
+      // Nomor SPBy (dari SAKTI) ditulis di awal uraian: "(SPBy-1052) Belanja ..."
+      let urKu = v('ur').trim(); const noSpby = v('sb').replace(/\D/g, '');
+      if (noSpby && !/SPBy-\d+/i.test(urKu)) urKu = '(SPBy-' + noSpby + ') ' + urKu;
+      const idKu = kgGenerateRandomId(10);
       const { error } = await sb.from('kegiatan').insert({
-        id: kgGenerateRandomId(10), mak, uraian: v('ur'), pelaksana: v('pv'), tujuan: v('lk').trim(), tgl_st: normDate(tk), tgl_mulai: normDate(tk), tgl_selesai: normDate(tk),
+        id: idKu, mak, uraian: urKu, pelaksana: v('pv'), tujuan: v('lk').trim(), tgl_st: normDate(tk), tgl_mulai: normDate(tk), tgl_selesai: normDate(tk),
         tgl_lpt: null, tgl_bayar: normDate(tb), jumlah: Number(v('jm')) || 0, user, status: kgComputeStatus(tk, '', tb, ''), tgl_sp2d: null,
         nomor_spm: '', dokumen_link: '', spby_link: '', tgl_rekam: normDate(today), perbantuan: false, kantor_id: kantor, tahun
       });
       if (error) throw new Error(error.message);
+      // Foto/PDF kuitansi yang dibaca Jarwo -> Google Drive, tautan masuk kegiatan.dokumen_link
+      if (d._file && window.kuitansiUnggah) {
+        try { await window.kuitansiUnggah(d._file, { id: idKu, uraian: urKu }); d._kuitOk = true; }
+        catch (e) { d._kuitGagal = e.message || String(e); }
+      }
     } else {
       const t = c.querySelector(`input[name="${id}t"]:checked`)?.value; if (!t) throw new Error('Pilih kegiatan yang dituju (klik Cari).');
       const { data: row } = await sb.from('kegiatan').select('tgl_mulai,tgl_lpt').eq('id', t).single();

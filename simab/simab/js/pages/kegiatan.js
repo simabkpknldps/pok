@@ -145,6 +145,9 @@ function bindKegiatanEvents() {
         }
         else if (btn.classList.contains('kg-btn-detil')) kgShowDetilPopup(tr); // selalu boleh
         else if (btn.classList.contains('kg-btn-dokumen')) kgShowDokumenPopup(tr); // selalu boleh dibuka (isinya sendiri yg dibatasi jadi read-only)
+        else if (btn.classList.contains('kg-btn-sakti')) {
+            if (bolehAksiTerbatas) kgToggleSakti(tr); else alert(pesanTolak);
+        }
         else if (btn.classList.contains('kg-btn-pelaksana')) {
             if (bolehAksiTerbatas) kgShowPelaksanaPopup(tr);
             else alert(pesanTolak);
@@ -303,7 +306,7 @@ function kgRenderTable(rows) {
 
         tr.innerHTML = `
             <td class="p-2.5 align-top">${r.B ?? ''}${kgSdBadge(r.B)}</td>
-            <td class="p-2.5 align-top">${r.S ? `<button type="button" class="kg-st-link text-left text-sky-700 hover:underline" data-link="${String(r.S).replace(/"/g, '&quot;')}" title="Lihat PDF Surat Tugas">${r.C ?? ''}</button>` : (r.C ?? '')}</td>
+            <td class="p-2.5 align-top">${r.S ? `<button type="button" class="kg-st-link text-left text-sky-700 hover:underline" data-link="${String(r.S).replace(/"/g, '&quot;')}" title="Lihat PDF Surat Tugas">${r.C ?? ''}</button>` : (r.C ?? '')}${r.SAKTI === 'sudah' ? ' <span class="kg-pil" style="background:#dcfce7;color:#166534;font-size:10.5px;padding:1px 7px;white-space:nowrap" title="Data ini sudah tercatat di SAKTI"><i class="fa-solid fa-check"></i> SAKTI</span>' : ''}</td>
             <td class="p-2.5 align-top">${r.D ? `<button type="button" class="kg-pelaksana-link text-left" data-nama="${String(r.D).replace(/"/g, '&quot;')}" data-ini="${kgInisial(r.D)}">${r.D}</button>` : ''}</td>
             <td class="p-2.5 align-top">${r.E ?? ''}</td>
             <td class="p-2.5 align-top whitespace-nowrap">${formatDate(r.F)}</td>
@@ -319,6 +322,7 @@ function kgRenderTable(rows) {
                     ${(!r.P || r.P === 'Rekam Data') ? `<button class="kg-mi kg-btn-pelaksana" title="Pelaksana"><i class="fa-solid fa-user-check"></i><span>Pelaksana</span></button>` : ''}
                     ${kgButuhLPT(r.B) ? `<button class="kg-mi kg-btn-lpt" title="LPT"><i class="fa-solid fa-file-lines"></i><span>LPT</span></button>` : ''}
                     ${(window.lptIsPerjadin && window.lptIsPerjadin(r.B)) ? `<button class="kg-mi kg-btn-konsep text-emerald-600" title="Generate konsep LPT"><i class="fa-solid fa-file-pen"></i><span>Generate konsep LPT</span></button>` : ''}
+                    <button class="kg-mi kg-btn-sakti ${r.SAKTI === 'sudah' ? 'text-emerald-600' : ''}" title="Tandai sudah/belum tercatat di SAKTI"><i class="fa-solid fa-link"></i><span>${r.SAKTI === 'sudah' ? 'Batalkan tanda SAKTI' : 'Tandai sudah di SAKTI'}</span></button>
                     <button class="kg-mi kg-btn-bayar" title="Bayar"><i class="fa-solid fa-hand-holding-dollar"></i><span>Bayar</span></button>
                     <button class="kg-mi kg-btn-sp2d" title="SP2D"><i class="fa-solid fa-money-bill-transfer"></i><span>SP2D</span></button>
                     <button class="kg-mi kg-btn-detil text-sky-600" title="Detil"><i class="fa-solid fa-circle-info"></i><span>Detil</span></button>
@@ -414,7 +418,7 @@ async function kgLoadData(forceRefresh) {
             I: d.tgl_lpt || '', J: d.tgl_bayar || '',
             M: Number(d.jumlah) || 0, N: d.user || '', O: d.tgl_rekam || '',
             P: d.status || '', Q: d.tgl_sp2d || '', R: d.nomor_spm || '',
-            T: d.dokumen_link || '', U: d.spby_link || '', S: d.st_link || '',
+            T: d.dokumen_link || '', U: d.spby_link || '', S: d.st_link || '', SAKTI: d.sakti_status || '',
             KANTOR: d.kantor_id || '', TAHUN: d.tahun || null, PERBANTUAN: d.perbantuan === true
         }));
 
@@ -1942,20 +1946,12 @@ function kgWireDokSlot(opts) {
     btnUpload.onclick = () => fileInput.click();
 
     fileInput.onchange = async function () {
-        const file = this.files[0];
+        let file = this.files[0];
         if (!file) return;
 
-        if (file.type !== 'application/pdf' && !file.name.toLowerCase().endsWith('.pdf')) {
-            alert('File harus berformat PDF.');
-            this.value = '';
-            return;
-        }
-        const maxSizeMB = 10;
-        if (file.size > maxSizeMB * 1024 * 1024) {
-            alert(`Ukuran file maksimal ${maxSizeMB}MB.`);
-            this.value = '';
-            return;
-        }
+        // Foto (JPG/PNG) otomatis diubah jadi PDF; PDF dipakai apa adanya.
+        try { file = await window.kuitansiSiapkan(file); }
+        catch (err) { alert(err.message || 'File tidak bisa dipakai.'); this.value = ''; return; }
 
         statusEl.textContent = 'Mengupload dokumen...';
         statusEl.className = 'text-center text-xs text-sky-600 min-h-[16px]';
@@ -2095,7 +2091,7 @@ function kgShowDokumenPopup(tr) {
                     class="flex-1 px-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
                 <button id="${prefix}LinkSimpan" type="button" class="px-3 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium rounded-lg">Simpan</button>
             </div>` : ''}
-            <input id="${prefix}FileInput" type="file" accept="application/pdf,.pdf" class="hidden">
+            <input id="${prefix}FileInput" type="file" accept="application/pdf,.pdf,image/*" class="hidden">
             <div id="${prefix}Status" class="text-center text-xs text-slate-400 min-h-[16px] mt-1"></div>
             ${readOnly ? `<p class="text-[11px] text-slate-400 italic text-center mt-1.5">Kegiatan sudah diproses lebih lanjut — hanya bisa melihat dokumen.</p>` : ''}
         </div>
@@ -2488,3 +2484,24 @@ function kgShowLoading(show) {
 }
 
 window.initKegiatanPage = initKegiatanPage;
+
+
+// Tandai kegiatan sudah/belum tercatat di SAKTI (kolom sakti_status). Nanti diisi otomatis saat integrasi SAKTI aktif.
+async function kgToggleSakti(tr) {
+    const id = tr.dataset.id;
+    const row = kgAllRows.find(r => String(r.A) === String(id));
+    if (!row) return;
+    const baru = row.SAKTI === 'sudah' ? null : 'sudah';
+    try {
+        await waitSupabaseAuthReady();
+        const { error } = await sb.from('kegiatan').update({ sakti_status: baru, sakti_pada: baru ? new Date().toISOString() : null }).eq('id', id);
+        if (error) {
+            if (/sakti_status|sakti_pada/i.test(error.message || '')) throw new Error('Kolom belum ada. Jalankan supabase-sakti.sql di Supabase.');
+            throw new Error(error.message);
+        }
+        row.SAKTI = baru || '';
+        const f = kgCurrentTableRowsData.find(r => String(r.A) === String(id)); if (f) f.SAKTI = baru || '';
+        if (typeof kgRenderTable === 'function') kgRenderTable(kgCurrentTableRowsData);
+        if (typeof showToast === 'function') showToast(baru ? 'Ditandai sudah tercatat di SAKTI.' : 'Tanda SAKTI dibatalkan.');
+    } catch (e) { alert(e.message || e); }
+}

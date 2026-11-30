@@ -924,6 +924,7 @@
         if (otomatis) jalankanAI();
     }
 
+    window.muatJsPdf = muatJsPdf;
     window.stUploadFile = stUploadFile;
     window.stSimpanLink = stSimpanLink;
     window.stBuka = stBuka;

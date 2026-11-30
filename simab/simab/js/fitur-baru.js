@@ -21,6 +21,7 @@ const FITUR_POPUP = {
 
 // Terbaru paling atas. untuk: 'semua' | 'admin' (admin kantor & superadmin)
 const FITUR_UPDATE = [
+    { id: 'u-2026-11-30-kuitansi', tanggal: '2026-11-30', untuk: 'semua', judul: 'Kuitansi foto/PDF tersimpan di Drive', isi: 'Foto atau PDF kuitansi yang diunggah (lewat Jarwo atau Dokumen PDF) kini otomatis tersimpan di Google Drive dan tertaut ke kegiatan. Nomor SPBy dapat diisi saat merekam, dan kegiatan yang sudah tercatat di SAKTI diberi tanda.' },
     { id: 'u-2026-11-27-monitoring', tanggal: '2026-11-27', untuk: 'admin', judul: 'Monitoring User', isi: 'Menu baru Monitoring User di sidebar menampilkan siapa yang sedang login, halaman yang dibuka, dan login terakhir tiap pegawai.' }
 ];
 
