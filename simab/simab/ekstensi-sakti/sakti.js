@@ -74,6 +74,7 @@
                 if (el.type === 'radio' || el.type === 'checkbox') d.dipilih = !!el.checked;
                 else if (kp === 'p-dropdown' || kp === 'p-autocomplete') { const w = el.closest(kp); d.tampil = bersih(w && w.textContent, 50); }
                 if (el.tagName === 'SELECT') d.opsi = [...el.options].slice(0, 40).map(o => bersih(o.text, 50));
+                Object.defineProperty(d, '_el', { value: el, enumerable: false });
                 hasil.isian.push(d);
             });
             doc.querySelectorAll('button, input[type=button], input[type=submit], [role=button]').forEach(el => {
@@ -91,22 +92,19 @@
     const tunggu = ms => new Promise(r => setTimeout(r, ms));
     async function pindaiDenganOpsi() {
         const hasil = pindai();
-        const daftar = [...document.querySelectorAll('p-dropdown')].filter(p => terlihat(p));
         let n = 0;
-        for (const p of daftar) {
-            const inp = p.querySelector('input'); if (inp && inp.disabled) continue;
+        for (const d of hasil.isian.filter(i => i.komponen === 'p-dropdown' && !i.disabled && i._el)) {
+            const p = d._el.closest('p-dropdown'); if (!p) continue;
             const kotak = p.querySelector('.ui-dropdown') || p;
-            const r = p.getBoundingClientRect();
-            const d = hasil.isian.find(i => i.komponen === 'p-dropdown' && Math.abs(i.x - Math.round(r.left)) <= 2 && Math.abs(i.y - Math.round(r.top)) <= 2);
             try {
                 kotak.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, view: window }));
                 await tunggu(350);
                 const item = [...document.querySelectorAll('.ui-dropdown-panel .ui-dropdown-items li, .ui-dropdown-items li')].filter(terlihat).map(li => bersih(li.textContent, 70));
-                if (d) d.opsi = item.slice(0, 60);
+                d.opsi = item.slice(0, 60);
                 n++;
                 kotak.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, view: window }));   // tutup
                 await tunggu(120);
-            } catch (e) { if (d) d.opsi = ['(gagal dibaca: ' + e.message + ')']; }
+            } catch (e) { d.opsi = ['(gagal dibaca: ' + e.message + ')']; }
         }
         document.body.click();
         hasil.dropdownDibaca = n;
@@ -138,4 +136,5 @@
     tb.style.cssText = 'position:fixed;left:8px;bottom:8px;z-index:2147483000;padding:5px 10px;font:11px sans-serif;background:#0071e3;color:#fff;border:0;border-radius:8px;opacity:.85;cursor:pointer';
     tb.onclick = tampilkan;
     if (document.body) document.body.appendChild(tb);
+    self.__sk = { terlihat, bersih, kumpulTeks, labelGeo, komponenEl, tunggu, pindai };
 })();
