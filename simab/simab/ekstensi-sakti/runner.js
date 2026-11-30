@@ -324,6 +324,11 @@
                 for (let i = 0; i < 20 && !baru; i++) {
                     await tunggu(700);
                     const dlg = [...document.querySelectorAll('.ui-dialog')].filter(terlihat);
+                    if (dlg.length) {
+                        const top = dlg[dlg.length - 1], tk = [...top.querySelectorAll('button')].filter(terlihat);
+                        const ya = tk.find(x => /^\s*(ya|yes|ok|oke|lanjut|simpan)\s*$/i.test(x.textContent) && !x.disabled);
+                        if (ya && /simpan|yakin|konfirmasi/i.test(top.textContent) && !/Pendetailan|Akun Belanja/i.test(top.textContent)) { catat('  konfirmasi: "' + bersih(top.textContent, 100) + '" -> klik ' + bersih(ya.textContent, 15)); klik(ya); await tunggu(1500); continue; }
+                    }
                     if (dlg.length) { catat('  dialog muncul: ' + bersih(dlg[dlg.length - 1].textContent, 160) + ' | tombol: ' + [...dlg[dlg.length - 1].querySelectorAll('button')].filter(terlihat).map(x => bersih(x.textContent, 20)).join(', ')); throw new Error('Ada dialog konfirmasi setelah Simpan. Berhenti; kirim tangkapan layar.'); }
                     const msg = [...document.querySelectorAll('.ui-growl-message, .ui-toast-message, .ui-messages, [class*="toast"]')].filter(terlihat).map(x => bersih(x.textContent, 120)).filter(Boolean);
                     if (msg.length && i % 3 === 0) catat('  pesan SAKTI: ' + msg.join(' | '));
