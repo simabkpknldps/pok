@@ -145,6 +145,11 @@ function bindKegiatanEvents() {
         }
         else if (btn.classList.contains('kg-btn-detil')) kgShowDetilPopup(tr); // selalu boleh
         else if (btn.classList.contains('kg-btn-dokumen')) kgShowDokumenPopup(tr); // selalu boleh dibuka (isinya sendiri yg dibatasi jadi read-only)
+        else if (btn.classList.contains('kg-btn-kirim-sakti')) {
+            if (!bolehAksiTerbatas) { alert(pesanTolak); return; }
+            const rowK = kgAllRows.find(x => String(x.A) === String(tr.dataset.id));
+            if (rowK && window.saktiKirimDenganJenis) window.saktiKirimDenganJenis(rowK);
+        }
         else if (btn.classList.contains('kg-btn-sakti')) {
             if (bolehAksiTerbatas) kgToggleSakti(tr); else alert(pesanTolak);
         }
@@ -322,6 +327,7 @@ function kgRenderTable(rows) {
                     ${(!r.P || r.P === 'Rekam Data') ? `<button class="kg-mi kg-btn-pelaksana" title="Pelaksana"><i class="fa-solid fa-user-check"></i><span>Pelaksana</span></button>` : ''}
                     ${kgButuhLPT(r.B) ? `<button class="kg-mi kg-btn-lpt" title="LPT"><i class="fa-solid fa-file-lines"></i><span>LPT</span></button>` : ''}
                     ${(window.lptIsPerjadin && window.lptIsPerjadin(r.B)) ? `<button class="kg-mi kg-btn-konsep text-emerald-600" title="Generate konsep LPT"><i class="fa-solid fa-file-pen"></i><span>Generate konsep LPT</span></button>` : ''}
+                    ${(r.SAKTI !== 'sudah' && window.saktiBisaKirim && window.saktiBisaKirim(r.B)) ? `<button class="kg-mi kg-btn-kirim-sakti text-sky-600" title="Catat kegiatan ini ke SAKTI (perlu sesi SAKTI aktif)"><i class="fa-solid fa-paper-plane"></i><span>Kirim ke SAKTI</span></button>` : ''}
                     <button class="kg-mi kg-btn-sakti ${r.SAKTI === 'sudah' ? 'text-emerald-600' : ''}" title="Tandai sudah/belum tercatat di SAKTI"><i class="fa-solid fa-link"></i><span>${r.SAKTI === 'sudah' ? 'Batalkan tanda SAKTI' : 'Tandai sudah di SAKTI'}</span></button>
                     <button class="kg-mi kg-btn-bayar" title="Bayar"><i class="fa-solid fa-hand-holding-dollar"></i><span>Bayar</span></button>
                     <button class="kg-mi kg-btn-sp2d" title="SP2D"><i class="fa-solid fa-money-bill-transfer"></i><span>SP2D</span></button>
@@ -2484,6 +2490,7 @@ function kgShowLoading(show) {
 }
 
 window.initKegiatanPage = initKegiatanPage;
+window.kgSdUntuk = (b) => kgSdByMak[String(b || '').trim()] || '';
 
 
 // Tandai kegiatan sudah/belum tercatat di SAKTI (kolom sakti_status). Nanti diisi otomatis saat integrasi SAKTI aktif.

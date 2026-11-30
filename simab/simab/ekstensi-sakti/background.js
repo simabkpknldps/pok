@@ -17,6 +17,19 @@ chrome.runtime.onMessage.addListener((msg, sender, balas) => {
             const d = await baca(), now = Date.now();
             const aktif = Object.values(d).some(x => x.aktif && now - x.ts < BATAS_MS);
             balas({ aktif, versi: chrome.runtime.getManifest().version });
+        } else if (msg && (msg.type === 'kirim-sakti' || msg.type === 'lanjut-sakti' || msg.type === 'fokus-sakti')) {
+            const d = await baca(), now = Date.now();
+            const id = Object.entries(d).filter(([, x]) => x.aktif && now - x.ts < BATAS_MS).map(([k]) => Number(k))[0];
+            if (id == null) { balas({ ok: false, pesan: 'Tidak ada tab SAKTI yang aktif. Buka dan login SAKTI dulu.' }); return; }
+            if (msg.type === 'fokus-sakti') {
+                try { await chrome.tabs.update(id, { active: true }); const t = await chrome.tabs.get(id); await chrome.windows.update(t.windowId, { focused: true }); balas({ ok: true }); } catch (e) { balas({ ok: false, pesan: 'Gagal membuka tab SAKTI.' }); }
+                return;
+            }
+            try { await chrome.tabs.sendMessage(id, { type: msg.type === 'kirim-sakti' ? 'jalankan-penuh' : 'lanjut-penuh', job: msg.job, reqId: msg.reqId }); balas({ ok: true }); }
+            catch (e) { balas({ ok: false, pesan: 'Tab SAKTI belum memuat ekstensi terbaru. Muat ulang (F5) tab SAKTI lalu coba lagi.' }); }
+        } else if (msg && msg.type === 'sakti-hasil' && sender.tab) {
+            try { const tabs = await chrome.tabs.query({ url: 'https://*.github.io/*' }); tabs.forEach(t => chrome.tabs.sendMessage(t.id, msg).catch(() => { })); } catch (e) { }
+            balas({ ok: true });
         } else balas({});
     })();
     return true;   // jawaban async

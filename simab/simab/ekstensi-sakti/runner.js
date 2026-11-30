@@ -7,6 +7,7 @@
     const TERLARANG = /^(simpan|hapus|ubah)$/i;     // tahap uji: tombol ini tidak boleh ditekan
 
     let log = [];
+    let akhir = { ok: false, pesan: '' };
     const catat = (t) => { log.push(t); const el = document.getElementById('sk-rn-log'); if (el) { el.textContent = log.join('\n'); el.scrollTop = el.scrollHeight; } };
 
     async function sampai(fn, ms, langkah) {
@@ -112,7 +113,7 @@
     }
 
     async function jalankan(job) {
-        log = []; const mulai = Date.now();
+        log = []; akhir = { ok: false, pesan: 'belum selesai' }; const mulai = Date.now();
         try { catat('Versi ekstensi: ' + chrome.runtime.getManifest().version + ' | nama WP: "' + (job.namaWP || '') + '" | NPWP: "' + (job.npwp || '') + '"'); } catch (e) { }
         const langkah = async (nama, fn) => { catat('▶ ' + nama); try { const r = await fn(); catat('  ✓ ' + (r || 'ok')); return r; } catch (e) { catat('  ✗ ' + e.message); throw e; } };
         try {
@@ -195,7 +196,7 @@
                 const d = await sampai(() => dialogDengan(/Pendetailan COA/i), 6000);
                 if (!d) throw new Error('Dialog Pendetailan COA tidak muncul.'); return 'dialog terbuka';
             });
-            await langkah('Detail COA: pilih baris' + (job.itemUraian ? ' (kata kunci: ' + job.itemUraian + ')' : ''), async () => {
+            await langkah('Detail COA: pilih baris' + (job.itemUraian ? ' (kata kunci: ' + job.itemUraian + ')' : ' (otomatis dari uraian)'), async () => {
                 const dp = dialogDengan(/Pendetailan COA/i);
                 const kode = temukan(/^Kode COA/i, 'teks', dp);
                 if (kode && kode.inp.value.trim()) return 'Kode COA sudah terisi (dilewati): ' + bersih(kode.inp.value, 70);
@@ -219,13 +220,24 @@
                     const kotak = [...cari.querySelectorAll('input')].filter(terlihat).find(i => /kategori/i.test(i.placeholder || ''));
                     if (kotak) { isiNilai(kotak, job.itemUraian); await tunggu(200); const bc = tombolCari('Cari', cari); if (bc) { klik(bc); await tunggu(1500); } }
                 }
-                const trs = [...cari.querySelectorAll('tbody tr')].filter(terlihat).map(tr => ({ tr, c: [...tr.cells].map(td => bersih(td.textContent, 90)) })).filter(o => o.c.join('').length > 0 && !/data kosong/i.test(o.c.join(' ')));
-                catat('  ' + trs.length + ' baris di halaman ini:'); trs.slice(0, 12).forEach(o => catat('   - ' + o.c.join(' | ')));
-                const kata = String(job.itemUraian || '').toLowerCase().split(/\s+/).filter(w => w.length > 3);
-                const calon = trs.filter(o => { const t = o.c.join(' ').toLowerCase(); return (!kata.length || kata.every(w => t.includes(w))) && (!job.itemPagu || o.c.some(c => c.replace(/\D/g, '') === String(job.itemPagu))); });
-                if (calon.length !== 1) throw new Error(calon.length ? calon.length + ' baris cocok: RAGU. Pilih sendiri barisnya di popup (sorot), lalu Jalankan lagi.' : 'Tidak ada baris yang cocok dengan petunjuk. Pilih sendiri barisnya di popup (sorot), lalu Jalankan lagi.');
-                catat('  dipilih: ' + calon[0].c.join(' | '));
-                klik(calon[0].tr.cells[0]); await tunggu(300);
+                const bacaHalaman = () => [...cari.querySelectorAll('tbody tr')].filter(terlihat).map(tr => ({ tr, c: [...tr.cells].map(td => bersih(td.textContent, 90)) })).filter(o => o.c.join('').length > 0 && !/data kosong/i.test(o.c.join(' ')));
+                const tombolHal = (nama) => cari.querySelector('.ui-paginator-' + nama + ':not(.ui-state-disabled)');
+                const semua = []; let sebelumnya = '';
+                for (let h = 0; h < 10; h++) {
+                    const pg = bacaHalaman(); const ciri = pg.map(o => o.c.join('|')).join('#');
+                    if (ciri === sebelumnya) break; sebelumnya = ciri;
+                    pg.forEach(o => semua.push({ c: o.c, hal: h }));
+                    const nx = tombolHal('next'); if (!nx) break; klik(nx); await tunggu(600);
+                }
+                catat('  ' + semua.length + ' detail terbaca:'); semua.slice(0, 15).forEach(o => catat('   - ' + o.c.slice(3).join(' | ')));
+                const p = self.__skPilih.pilihBaris(semua, job);
+                if (p.ragu) throw new Error('RAGU: ' + p.alasan + ' Pilih sendiri barisnya di popup (sorot), lalu Lanjutkan.');
+                catat('  dipilih: ' + p.baris.c.slice(3).join(' | ') + ' (' + p.alasan + ')');
+                const awal = cari.querySelector('.ui-paginator-first'); if (awal) { klik(awal); await tunggu(600); }
+                for (let i = 0; i < p.baris.hal; i++) { const nx = tombolHal('next'); if (nx) { klik(nx); await tunggu(600); } }
+                const tr = bacaHalaman().find(o => o.c.join('|') === p.baris.c.join('|'));
+                if (!tr) throw new Error('RAGU: baris terpilih tidak ditemukan ulang di popup. Pilih sendiri barisnya.');
+                klik(tr.tr.cells[0]); await tunggu(300);
                 await tekanTombol('Ok', cari); await tunggu(1000);
                 return 'dipilih';
             });
@@ -250,13 +262,14 @@
                 return f.inp.value + (sisa ? ' | Sisa Pagu: ' + sisa.inp.value : '');
             });
             catat('\n■ Berhenti di Nilai (' + Math.round((Date.now() - mulai) / 1000) + ' dtk). Klik Lanjutkan (resume) untuk Simpan detail & akun, atau Batal untuk membuang.');
-        } catch (e) { catat('\n■ BERHENTI: ' + e.message); }
+            akhir = { ok: true };
+        } catch (e) { akhir = { ok: false, pesan: e.message }; catat('\n■ BERHENTI: ' + e.message); }
         return log.join('\n');
     }
 
     // Lanjutkan (resume): dipakai setelah detail COA dipilih (otomatis atau manual). Menyimpan detail & akun, TIDAK menyimpan form utama.
     async function lanjutkan(job) {
-        log = []; const mulai = Date.now();
+        self.__skHasil = null; log = []; akhir = { ok: false, pesan: 'belum selesai' }; const mulai = Date.now();
         try { catat('LANJUTKAN (resume) - versi ' + chrome.runtime.getManifest().version); } catch (e) { }
         const langkah = async (nama, fn) => { catat('▶ ' + nama); try { const r = await fn(); catat('  ✓ ' + (r || 'ok')); return r; } catch (e) { catat('  ✗ ' + e.message); throw e; } };
         const dialogDengan = (re) => [...document.querySelectorAll('.ui-dialog')].filter(terlihat).find(d => re.test(d.textContent));
@@ -310,7 +323,7 @@
                 klik(b); await tunggu(2000);
                 return dialogDengan(/Input\/Ubah Akun Belanja/i) ? 'dialog akun masih terbuka' : 'dialog akun tertutup';
             });
-            if (job.simpanAkhir === false) { catat('\n■ Selesai (simpanAkhir=false): Simpan form utama TIDAK ditekan.'); return log.join('\n'); }
+            if (job.simpanAkhir === false) { akhir = { ok: true }; catat('\n■ Selesai (simpanAkhir=false): Simpan form utama TIDAK ditekan.'); return log.join('\n'); }
             await langkah('Simpan form utama & baca No. Perintah Bayar', async () => {
                 if ([...document.querySelectorAll('.ui-dialog')].some(terlihat)) throw new Error('Masih ada dialog terbuka; tutup dulu.');
                 const pola = /\d{5}\/PB\/\d+\/\d{4}/g;
@@ -341,10 +354,48 @@
                 catat('  nomor baru: ' + baru + '  =>  ' + spby);
                 return spby;
             });
+            akhir = { ok: true, nomor: (self.__skHasil || {}).nomor, spby: (self.__skHasil || {}).spby };
             catat('\n■ Selesai (' + Math.round((Date.now() - mulai) / 1000) + ' dtk). Form utama tersimpan di SAKTI. Pajak diisi manual. Hapus data uji lewat tombol Hapus di SAKTI bila perlu.');
-        } catch (e) { catat('\n■ BERHENTI: ' + e.message); }
+        } catch (e) { akhir = { ok: false, pesan: e.message }; catat('\n■ BERHENTI: ' + e.message); }
         return log.join('\n');
     }
+
+    // ===== Mode penuh: dipicu dari SiMAB (tanpa panel) =====
+    async function pastikanHalaman() {
+        const ada = () => /Mencatat Perintah Bayar/i.test(document.title) || document.body.innerText.includes('Detail Perintah Bayar');
+        if (ada()) return true;
+        for (const nama of [/^Pembayaran$/i, /^RUH Pembayaran$/i, /^Mencatat Perintah Bayar$/i]) {
+            const el = [...document.querySelectorAll('a, span')].filter(terlihat).find(x => nama.test(bersih(x.textContent, 60)));
+            if (!el) break; klik(el); await tunggu(900);
+        }
+        return !!(await sampai(ada, 6000));
+    }
+    const RAGU = /RAGU|Wajib Pajak masih cocok|Tidak ada Wajib Pajak|Tidak ada baris yang cocok/i;
+    async function proses(job, reqId) {
+        self.__skJob = job; job.simpanAkhir = job.simpanAkhir !== false;
+        const lapor = (o) => { try { chrome.runtime.sendMessage(Object.assign({ type: 'sakti-hasil', reqId }, o)); } catch (e) { } };
+        if (self.__skSibuk) { lapor({ status: 'galat', pesan: 'Masih ada proses SAKTI yang berjalan.' }); return; }
+        self.__skSibuk = true;
+        try {
+            lapor({ status: 'jalan', pesan: 'Membuka form Mencatat Perintah Bayar...' });
+            if (!(await pastikanHalaman())) { lapor({ status: 'galat', pesan: 'Buka dulu menu Pembayaran > RUH Pembayaran > Mencatat Perintah Bayar di tab SAKTI.' }); return; }
+            lapor({ status: 'jalan', pesan: 'Mengisi form SAKTI...' });
+            const l1 = await jalankan(job);
+            if (!akhir.ok) { lapor({ status: RAGU.test(akhir.pesan) ? 'ragu' : 'galat', pesan: akhir.pesan, log: l1 }); return; }
+            lapor({ status: 'jalan', pesan: 'Menyimpan detail dan perintah bayar...' });
+            const l2 = await lanjutkan(job);
+            if (!akhir.ok) { lapor({ status: RAGU.test(akhir.pesan) ? 'ragu' : 'galat', pesan: akhir.pesan, log: l2 }); return; }
+            lapor({ status: 'sukses', nomor: akhir.nomor, spby: akhir.spby, pesan: 'Tersimpan di SAKTI.', log: l2 });
+        } catch (e) { lapor({ status: 'galat', pesan: e.message || String(e) }); }
+        finally { self.__skSibuk = false; }
+    }
+    try {
+        chrome.runtime.onMessage.addListener((m) => {
+            if (!m) return;
+            if (m.type === 'jalankan-penuh') proses(m.job, m.reqId);
+            else if (m.type === 'lanjut-penuh' && self.__skJob) proses(self.__skJob, m.reqId);
+        });
+    } catch (e) { }
 
     const CONTOH = {
         tanggal: new Date().toISOString().slice(0, 10), jenis: 'TUP', sumberDana: 'RM', program: '015.09.WA',

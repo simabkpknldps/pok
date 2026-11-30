@@ -11,4 +11,16 @@
     }
     kirim();
     setInterval(kirim, 10000);
+    // Perintah dari halaman SiMAB -> ekstensi -> tab SAKTI
+    window.addEventListener('message', (e) => {
+        const m = e.data;
+        if (e.source !== window || !m || !/^(kirim|lanjut|fokus)-sakti$/.test(m.simabCmd || '')) return;
+        try {
+            chrome.runtime.sendMessage({ type: m.simabCmd, job: m.job, reqId: m.reqId }, (r) => {
+                const gagal = chrome.runtime.lastError;
+                window.postMessage({ simab: 'sakti-ack', cmd: m.simabCmd, reqId: m.reqId, ok: !!(r && r.ok), pesan: (r && r.pesan) || (gagal && gagal.message) || '' }, location.origin);
+            });
+        } catch (err) { window.postMessage({ simab: 'sakti-ack', cmd: m.simabCmd, reqId: m.reqId, ok: false, pesan: 'Ekstensi dimuat ulang. Muat ulang halaman SiMAB (F5).' }, location.origin); }
+    });
+    try { chrome.runtime.onMessage.addListener((msg) => { if (msg && msg.type === 'sakti-hasil') window.postMessage(Object.assign({}, msg, { simab: 'sakti-hasil' }), location.origin); }); } catch (e) { }
 })();
