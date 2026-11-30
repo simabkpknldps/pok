@@ -274,6 +274,7 @@ function openSettings() {
             <button id="cs-tabBtnTambahPegawai" class="cs-vtab"><i class="fa-solid fa-user-plus"></i><span>Tambah Pegawai</span></button>
             <button id="cs-tabBtnWA" class="cs-vtab"><i class="fa-brands fa-whatsapp"></i><span>Nomor WA</span></button>
             <button id="cs-tabBtnDash" class="cs-vtab"><i class="fa-solid fa-table-cells-large"></i><span>Tampilan Dashboard</span></button>
+            <button id="cs-tabBtnSakti" class="cs-vtab"><i class="fa-solid fa-link"></i><span>SAKTI</span></button>
             <button id="cs-tabBtnFitur" class="cs-vtab hidden"><i class="fa-solid fa-toggle-on"></i><span>Pengaturan Fitur</span></button>
         </nav>
         <div class="flex-1 min-w-0" style="min-height: 420px;">
@@ -434,6 +435,8 @@ function openSettings() {
             </div>
         </div>
 
+        <div id="cs-tabSakti" class="hidden flex-col gap-3"></div>
+
         <div id="cs-tabFitur" class="hidden flex-col gap-3">
             <div class="text-center text-slate-400 py-6"><i class="fa-solid fa-spinner fa-spin"></i></div>
         </div>
@@ -460,6 +463,8 @@ function openSettings() {
     const tabWA = popup.querySelector('#cs-tabWA');
     const tabBtnDash = popup.querySelector('#cs-tabBtnDash');
     const tabDash = popup.querySelector('#cs-tabDash');
+    const tabBtnSakti = popup.querySelector('#cs-tabBtnSakti');
+    const tabSakti = popup.querySelector('#cs-tabSakti');
 
     function csActivateTab(tab) {
         const tabs = {
@@ -470,6 +475,7 @@ function openSettings() {
             tambahPegawai: [tabTambahPegawai, tabBtnTambahPegawai],
             wa: [tabWA, tabBtnWA],
             dash: [tabDash, tabBtnDash],
+            sakti: [tabSakti, tabBtnSakti],
             fitur: [tabFitur, tabBtnFitur]
         };
 
@@ -483,6 +489,7 @@ function openSettings() {
         });
 
         if (tab === 'dash') csRenderDashKartu(popup);
+        if (tab === 'sakti' && typeof window.csRenderSakti === 'function') window.csRenderSakti(popup);
         if (tab === 'pejabat') csLoadPejabatData(popup);
         if (tab === 'rekening') csLoadRekeningData(popup);
         if (tab === 'wa' && typeof window.csLoadWaTab === 'function') window.csLoadWaTab(popup);
@@ -496,6 +503,7 @@ function openSettings() {
     tabBtnTambahPegawai.onclick = () => csActivateTab('tambahPegawai');
     tabBtnWA.onclick = () => csActivateTab('wa');
     tabBtnDash.onclick = () => csActivateTab('dash');
+    tabBtnSakti.onclick = () => csActivateTab('sakti');
     tabBtnFitur.onclick = () => csActivateTab('fitur');
 
     // Pengaturan Fitur: hanya admin & superadmin (berlaku per kantor aktif).
