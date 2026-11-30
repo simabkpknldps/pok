@@ -14,7 +14,7 @@
         el.style.color = hidup ? '#166534' : '#6b7280';
         el.style.background = hidup ? '#dcfce7' : '#f1f5f9';
         el.querySelector('.sk-dot').style.background = hidup ? '#22c55e' : '#9ca3af';
-        el.querySelector('.sk-txt').textContent = hidup ? 'SAKTI aktif' : 'SAKTI tidak aktif';
+        el.querySelector('.sk-txt').textContent = hidup ? 'SAKTI aktif' : (adaEkstensi ? 'SAKTI tidak aktif' : 'SAKTI: ekstensi belum terdeteksi');
         el.title = hidup ? 'Sesi SAKTI terdeteksi. Data yang disimpan di SiMAB dapat ikut dicatat di SAKTI.'
             : (adaEkstensi ? 'Tidak ada sesi SAKTI yang login. Data hanya tersimpan di SiMAB. Buka dan login SAKTI di tab lain.'
                 : 'Ekstensi SiMAB-SAKTI belum terdeteksi. Data hanya tersimpan di SiMAB.');
