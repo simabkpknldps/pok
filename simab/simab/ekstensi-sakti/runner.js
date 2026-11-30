@@ -42,6 +42,7 @@
         const sel = jenis === 'dropdown' ? 'p-dropdown' : jenis === 'kalender' ? 'p-calendar' : 'input, textarea';
         for (const el of r.querySelectorAll(sel)) {
             if (!terlihat(el)) continue;
+            if (r === document && el.closest('.ui-dialog')) continue;          // halaman utama: abaikan isi dialog
             const inp = el.matches('input, textarea') ? el : el.querySelector('input, textarea');
             if (!inp) continue;
             if (jenis === 'teks' && komponen(inp)) continue;
@@ -55,6 +56,7 @@
     async function pilihDropdown(labelRe, itemRe, root) {
         const f = await sampai(() => temukan(labelRe, 'dropdown', root), 4000);
         if (!f) throw new Error('Dropdown "' + labelRe + '" tidak ditemukan.');
+        { const lab0 = f.el.querySelector('.ui-dropdown-label'); const t0 = bersih(lab0 ? lab0.textContent : '', 80); if (t0 && itemRe.test(t0)) return t0 + ' (sudah terpilih)'; }
         if (f.inp.disabled) await sampai(() => !f.inp.disabled, 4000);     // sebagian dropdown baru terbuka setelah dropdown sebelumnya dipilih
         if (f.inp.disabled) throw new Error('Dropdown "' + f.label + '" masih terkunci.');
         klik(f.el.querySelector('.ui-dropdown') || f.el);
@@ -136,7 +138,10 @@
             });
             await langkah('Program = ' + job.program, () => pilihDropdown(/^Program$/i, new RegExp(job.program.replace(/\./g, '\\.'), 'i'), document));
             await langkah('NPWP: buka pencarian Wajib Pajak', async () => {
+                const dlgAda = [...document.querySelectorAll('.ui-dialog')].filter(terlihat).find(d => /Wajib Pajak/i.test(d.textContent));
+                if (dlgAda) return 'popup sudah terbuka (dipakai)';
                 const f = temukan(/^NPWP$/i, 'teks', document); if (!f) throw new Error('Isian NPWP tidak ditemukan.');
+                if (f.inp.value.trim()) { catat('  NPWP sudah terisi: ' + f.inp.value.trim()); job.__npwpSelesai = true; return 'sudah terisi, popup dilewati'; }
                 const r = f.inp.getBoundingClientRect();
                 const b = [...document.querySelectorAll('button')].filter(terlihat).map(x => ({ x, r: x.getBoundingClientRect() }))
                     .filter(o => o.r.left >= r.right - 6 && Math.abs((o.r.top + o.r.height / 2) - (r.top + r.height / 2)) < 20).sort((p, q) => p.r.left - q.r.left)[0];
@@ -146,7 +151,10 @@
                 if (!dlg) throw new Error('Popup Data Wajib Pajak tidak muncul.'); return 'popup terbuka';
             });
             await langkah('Cari Wajib Pajak: ' + (job.npwp || job.namaWP), async () => {
+                if (job.__npwpSelesai) return 'dilewati (NPWP sudah terisi)';
                 const dlg = akar();
+                const sorot = [...dlg.querySelectorAll('tbody tr')].filter(terlihat).find(t => /highlight|selected/i.test(t.className));
+                if (sorot) { catat('  memakai baris yang sudah Anda pilih: ' + [...sorot.cells].slice(0, 3).map(t => bersih(t.textContent, 40)).join(' | ')); await tekanTombol('Pilih', dlg); await tunggu(800); return 'dipilih (dari sorotan Anda)'; }
                 if (job.npwp) await isiTeks(/^NPWP$/i, job.npwp, 'teks', dlg); else await isiTeks(/Nama Wajib Pajak/i, job.namaWP, 'teks', dlg);
                 const ikon = [...dlg.querySelectorAll('button')].filter(terlihat).find(b => /search|cari/i.test(b.innerHTML) || /search/i.test(b.className));
                 if (ikon) klik(ikon); else { const f = temukan(/Nama Wajib Pajak|^NPWP$/i, 'teks', dlg); f.inp.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', keyCode: 13, bubbles: true })); }
