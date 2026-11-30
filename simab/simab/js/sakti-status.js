@@ -23,7 +23,7 @@
 
     window.addEventListener('message', (e) => {
         if (e.source !== window || !e.data || e.data.simab !== 'sakti-status') return;
-        adaEkstensi = true; aktif = !!e.data.aktif; terakhir = Date.now(); gambar();
+        adaEkstensi = true; aktif = !!e.data.aktif; terakhir = Date.now(); if (e.data.versi) window.saktiVersi = e.data.versi; gambar();
     });
     window.saktiAktif = () => aktif && (Date.now() - terakhir) < BASI_MS;
 

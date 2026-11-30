@@ -21,6 +21,7 @@ const FITUR_POPUP = {
 
 // Terbaru paling atas. untuk: 'semua' | 'admin' (admin kantor & superadmin)
 const FITUR_UPDATE = [
+    { id: 'u-2026-11-30-addon', tanggal: '2026-11-30', untuk: 'semua', judul: 'Halaman Add-on', isi: 'Menu baru Add-on berisi ekstensi browser pendukung SiMAB (SAKTI dan Cek Kegiatan Perjadin Nasional). Pasang dengan satu langkah dari SiMAB; bila ada versi baru, muncul di lonceng dan cukup tekan Perbarui.' },
     { id: 'u-2026-11-30-sakti-kirim', tanggal: '2026-11-30', untuk: 'semua', judul: 'Catat ke SAKTI langsung dari SiMAB', isi: 'Saat sesi SAKTI aktif, kuitansi yang disimpan lewat Jarwo dapat otomatis dicatat di SAKTI (Mencatat Perintah Bayar) dan nomor SPBy terisi sendiri di uraian. Ada tombol "Kirim ke SAKTI" di menu aksi Kegiatan untuk data yang belum tercatat, dan pengaturan Catat otomatis di Pengaturan › SAKTI. Perjalanan dinas belum termasuk.' },
     { id: 'u-2026-11-30-kuitansi', tanggal: '2026-11-30', untuk: 'semua', judul: 'Kuitansi foto/PDF tersimpan di Drive', isi: 'Foto atau PDF kuitansi yang diunggah (lewat Jarwo atau Dokumen PDF) kini otomatis tersimpan di Google Drive dan tertaut ke kegiatan. Nomor SPBy dapat diisi saat merekam, dan kegiatan yang sudah tercatat di SAKTI diberi tanda.' },
     { id: 'u-2026-11-27-monitoring', tanggal: '2026-11-27', untuk: 'admin', judul: 'Monitoring User', isi: 'Menu baru Monitoring User di sidebar menampilkan siapa yang sedang login, halaman yang dibuka, dan login terakhir tiap pegawai.' }
@@ -38,7 +39,8 @@ const FITUR_UPDATE = [
 
     window.fiturBaruBelumDibaca = function () {
         const s = sudahBaca();
-        return FITUR_UPDATE.filter(u => (u.untuk !== 'admin' || adm()) && !s.has(u.id));
+        const addon = (window.__addonNotif || []).filter(u => !s.has(u.id));      // pembaruan add-on (js/pages/addon.js)
+        return addon.concat(FITUR_UPDATE.filter(u => (u.untuk !== 'admin' || adm()) && !s.has(u.id)));
     };
 
     function tutup() { const m = document.getElementById('fb-modal'); if (m) m.remove(); }
@@ -55,10 +57,11 @@ const FITUR_UPDATE = [
 
     // Detail satu update (dari lonceng): tandai dibaca -> hilang dari daftar
     window.bukaFiturUpdate = function (id) {
-        const u = FITUR_UPDATE.find(x => x.id === id);
+        const u = FITUR_UPDATE.find(x => x.id === id) || (window.__addonNotif || []).find(x => x.id === id);
         if (!u) return;
         tandaiBaca(id);
         if (typeof refreshNotifikasi === 'function') refreshNotifikasi();
+        if (u.aksi === 'addon') { if (typeof navigate === 'function') navigate('addon'); return; }
         const w = modal(`<div style="font-size:12px;color:#6e6e73">${esc(u.tanggal)} · Pembaruan fitur</div>
             <h3 style="font-size:18px;font-weight:700;margin:4px 0 10px">${esc(u.judul)}</h3>
             <p style="font-size:14px;line-height:1.55;color:#1d1d1f">${esc(u.isi)}</p>

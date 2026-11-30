@@ -1,0 +1,29 @@
+<style>
+    .ad-card { background: #fff; border-radius: 18px; padding: 22px; min-width: 0; }
+    .ad-ico { width: 46px; height: 46px; border-radius: 13px; display: flex; align-items: center; justify-content: center; flex: none; font-size: 19px; background: #e8f1fd; color: #0071e3; }
+    .ad-btn { height: 36px; border-radius: 10px; padding: 0 14px; font-size: 13px; font-weight: 600; cursor: pointer; border: 1px solid #d2d2d7; background: #fff; color: #1d1d1f; }
+    .ad-btn.utama { background: #0071e3; border-color: #0071e3; color: #fff; }
+    .ad-btn.hijau { background: #16a34a; border-color: #16a34a; color: #fff; }
+    .ad-btn.merah { color: #b91c1c; }
+    .ad-btn:disabled { opacity: .5; cursor: default; }
+    .ad-pill { display: inline-flex; align-items: center; gap: 6px; padding: 3px 11px; border-radius: 9999px; font-size: 11.5px; font-weight: 600; white-space: nowrap; }
+    .ad-pill.ok { background: #dcfce7; color: #166534; }
+    .ad-pill.upd { background: #fef3c7; color: #92400e; }
+    .ad-pill.na { background: #e5e7eb; color: #374151; }
+    .ad-in { height: 38px; border-radius: 10px; border: 1px solid #d2d2d7; padding: 0 12px; font-size: 13px; background: #fff; width: 100%; }
+    .ad-lbl { font-size: 12px; color: #6e6e73; display: block; margin: 10px 0 4px; }
+</style>
+<div class="space-y-5">
+    <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+            <h2 class="text-xl font-bold">Add-on</h2>
+            <p class="text-sm" style="color:#6e6e73">Ekstensi browser pendukung SiMAB (Edge atau Chrome). Pasang sekali, lalu perbarui dengan satu klik.</p>
+        </div>
+        <div class="flex gap-2">
+            <button id="ad-tambah" class="ad-btn utama hidden" onclick="adBukaUnggah()"><i class="fa-solid fa-upload"></i> Unggah add-on</button>
+            <button class="ad-btn" onclick="adMuat(true)"><i class="fa-solid fa-rotate"></i> Segarkan</button>
+        </div>
+    </div>
+    <div id="ad-info" class="text-sm"></div>
+    <div id="ad-daftar" class="space-y-4"><div class="ad-card text-slate-400">Memuat…</div></div>
+</div>
