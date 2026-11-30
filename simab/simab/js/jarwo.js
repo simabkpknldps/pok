@@ -278,7 +278,8 @@
         field('Jumlah', id + 'jm', d.jumlah_total, 'number') +
         `<div class="row"><div>${field('Tgl kuitansi/nota', id + 'tk', d.tanggal_dokumen || d.tgl_bayar, 'date')}</div><div>${field('Tgl bayar', id + 'tb', d.tgl_bayar || d.tanggal_dokumen, 'date')}</div></div>` +
         `<label>Lokasi</label><input id="${id}lk" value="${esc(String(d.tujuan || '').split(',')[0])}" placeholder="Ketik lokasi atau pilih di bawah"><select id="${id}lks" style="margin-top:4px"><option value="">— pilih lokasi yang pernah dipakai —</option></select>` +
-        makField();
+        makField() +
+        (MOBILE ? '' : `<div id="${id}exw"></div><button type="button" class="jw-no" id="${id}exadd" style="margin-top:6px">+ Tambah detail dalam SPBy ini</button><div id="${id}extot" style="font-size:12px;color:#0f766e;margin-top:4px"></div>`);
     } else {
       body = field('No. SPM', id + 'spm', d.nomor_spm) + field('Tgl SP2D', id + 'sp', d.tgl_sp2d, 'date') + field('Tgl Bayar', id + 'tb', d.tgl_bayar || d.tgl_sp2d, 'date') +
         field('Cari kegiatan (nama/uraian)', id + 'q', (d.pelaksana?.[0]?.nama) || d.uraian || '') + '<button class="jw-no" id="' + id + 'cari">Cari</button><div id="' + id + 'hasil" style="font-size:12px"></div>';
@@ -351,12 +352,41 @@
       };
       mkSel.addEventListener('change', susunUraian);
       q0.oninput = () => { draw(q0.value); susunUraian(); };
+      // ---- Detail tambahan dalam satu SPBy (harus satu akun yang sama dengan MAK di atas) ----
+      const exw = c.querySelector('#' + id + 'exw'), exadd = c.querySelector('#' + id + 'exadd'), extot = c.querySelector('#' + id + 'extot'), jmEl = c.querySelector('#' + id + 'jm');
+      if (exw && exadd) {
+        const akunPrimer = () => (String(mkSel.value).match(/\d{6}/) || [''])[0];
+        const opsiEx = () => { const a = akunPrimer(); return all.filter(r => { const g = String(r.kode).split('.'); return g.length === 7 && g[5] === a; }); };
+        const isiOpsi = (sel) => {
+          const cur = sel.value, ops = opsiEx();
+          sel.innerHTML = ops.map(r => `<option value="${esc(r.kode)}">${esc(r.kode)} — ${esc((r.uraian || '').slice(0, 70))}${r.sd ? ' (' + esc(r.sd) + ')' : ''}</option>`).join('') || '<option value="">(tidak ada detail lain pada akun ini)</option>';
+          if (cur && ops.some(r => r.kode === cur)) sel.value = cur;
+        };
+        const hitung = () => {
+          const ex = [...exw.querySelectorAll('[data-ex]')];
+          const total = (Number(jmEl && jmEl.value) || 0) + ex.reduce((t, e) => t + (Number(e.querySelector('[data-exjm]').value) || 0), 0);
+          extot.textContent = ex.length ? 'Satu SPBy memuat ' + (ex.length + 1) + ' detail · total ' + rp(total) + ' (Jumlah di atas = detail pertama)' : '';
+        };
+        exadd.onclick = () => {
+          if (!akunPrimer()) { alert('Pilih MAK detail pertama dulu.'); return; }
+          const w = document.createElement('div'); w.setAttribute('data-ex', '1'); w.style.cssText = 'border:1px dashed #c7c7cc;border-radius:8px;padding:2px 8px 8px;margin-top:6px';
+          w.innerHTML = '<label>Detail tambahan (akun sama)</label><select data-exmak></select><div class="row"><div><input data-exjm type="number" placeholder="Jumlah"></div><div style="flex:0 0 auto"><button type="button" class="jw-no" data-exdel style="margin-top:4px">Hapus</button></div></div>';
+          exw.appendChild(w);
+          const sel = w.querySelector('[data-exmak]'); isiOpsi(sel);
+          const dipakai = new Set([mkSel.value, ...[...exw.querySelectorAll('[data-exmak]')].filter(x => x !== sel).map(x => x.value)]);
+          const bebas = [...sel.options].find(o => o.value && !dipakai.has(o.value)); if (bebas) sel.value = bebas.value;
+          w.querySelector('[data-exjm]').oninput = hitung; w.querySelector('[data-exdel]').onclick = () => { w.remove(); hitung(); };
+          hitung();
+        };
+        mkSel.addEventListener('change', () => { exw.querySelectorAll('[data-exmak]').forEach(isiOpsi); });
+        if (jmEl) jmEl.addEventListener('input', hitung);
+      }
       draw('');
       try {
         await waitSupabaseAuthReady();
         const { data } = await sb.from('pok').select('kode,uraian,sd').eq('kantor_id', getKantorAktif()).eq('tahun', await getTahunAktif()).limit(1000);
         all = data || [];
-        c.__pokUraian = Object.fromEntries(all.map(x => [x.kode, x.uraian]));
+        c.__pokUraian = Object.fromEntries(all.map(x => [x.kode, x.uraian])); c.__pokSd = Object.fromEntries(all.map(x => [x.kode, x.sd]));
         if (!saran.length && akunHint.length === 6) q0.value = akunHint;
         draw(q0.value);
       } catch (_) { info.textContent = 'Daftar MAK belum bisa dimuat.'; }
@@ -417,6 +447,12 @@
         `<div style="display:flex;justify-content:space-between;gap:8px;border-top:1px solid #e5e5ea;margin-top:3px;padding-top:3px"><b>Total (${pel.length} kegiatan)</b><b>${rp(tot)}</b></div>`;
     } else if (jenis === 'kuitansi') {
       rows = baris('Uraian', v('ur'), true) + baris('Penyedia', v('pv')) + baris('Jumlah', rp(v('jm'))) + baris('Tgl kuitansi', tg(v('tk'))) + baris('Tgl bayar', tg(v('tb'))) + baris('Lokasi', v('lk')) + baris('MAK', v('mk'));
+      const exs = [...c.querySelectorAll('[data-ex]')].map(e => ({ m: e.querySelector('[data-exmak]').value, j: Number(e.querySelector('[data-exjm]').value) || 0 }));
+      if (exs.length) {
+        const tot = exs.reduce((t, x) => t + x.j, Number(v('jm')) || 0);
+        extra = '<div style="margin-top:4px;color:#666">Satu SPBy, ' + (exs.length + 1) + ' detail</div>' + [{ m: v('mk'), j: Number(v('jm')) || 0 }].concat(exs).map(x => `<div style="display:flex;justify-content:space-between;gap:8px"><span>${esc(x.m)}</span><span>${rp(x.j)}</span></div>`).join('') +
+          `<div style="display:flex;justify-content:space-between;gap:8px;border-top:1px solid #e5e5ea;margin-top:3px;padding-top:3px"><b>Total</b><b>${rp(tot)}</b></div>`;
+      }
     } else {
       const sel = c.querySelector(`input[name="${id}t"]:checked`);
       rows = baris('Kegiatan', (sel?.parentElement?.textContent || '').trim()) + baris('No. SPM', v('spm')) + baris('Tgl SP2D', tg(v('sp'))) + baris('Tgl bayar', tg(v('tb')));
@@ -467,18 +503,37 @@
       let urKu = v('ur').trim(); const noSpby = v('sb').replace(/\D/g, '');
       if (noSpby && !/SPBy-\d+/i.test(urKu)) urKu = '(SPBy-' + noSpby + ') ' + urKu;
       const idKu = kgGenerateRandomId(10);
-      const { error } = await sb.from('kegiatan').insert({
-        id: idKu, mak, uraian: urKu, pelaksana: v('pv'), tujuan: v('lk').trim(), tgl_st: normDate(tk), tgl_mulai: normDate(tk), tgl_selesai: normDate(tk),
-        tgl_lpt: null, tgl_bayar: normDate(tb), jumlah: Number(v('jm')) || 0, user, status: kgComputeStatus(tk, '', tb, ''), tgl_sp2d: null,
+      // Detail tambahan: satu SPBy memuat beberapa detail (satu akun). Tiap detail = satu baris kegiatan, diikat kolom sakti_paket.
+      const ex = [...c.querySelectorAll('[data-ex]')].map(e => ({ mak: e.querySelector('[data-exmak]').value.trim(), jumlah: Number(e.querySelector('[data-exjm]').value) || 0 }));
+      if (ex.length) {
+        if (ex.some(e => !e.mak || e.jumlah <= 0)) throw new Error('Isi detail dan jumlah pada setiap detail tambahan (atau hapus barisnya).');
+        const semua = [mak].concat(ex.map(e => e.mak));
+        if (new Set(semua).size !== semua.length) throw new Error('Ada detail yang dipilih dua kali dalam satu SPBy.');
+        const akunDi = x => String(x).split('.')[5];
+        if (ex.some(e => akunDi(e.mak) !== akunDi(mak) || /52411[13]/.test(e.mak))) throw new Error('Semua detail dalam satu SPBy harus satu akun yang sama.');
+        const sds = new Set(semua.map(k => (c.__pokSd || {})[k]).filter(Boolean));
+        if (sds.size > 1) throw new Error('Detail dalam satu SPBy berbeda sumber dana (' + [...sds].join(' dan ') + '). Pisahkan menjadi SPBy sendiri.');
+      }
+      const dasarBaris = (id, m, jm) => ({
+        id, mak: m, uraian: urKu, pelaksana: v('pv'), tujuan: v('lk').trim(), tgl_st: normDate(tk), tgl_mulai: normDate(tk), tgl_selesai: normDate(tk),
+        tgl_lpt: null, tgl_bayar: normDate(tb), jumlah: jm, user, status: kgComputeStatus(tk, '', tb, ''), tgl_sp2d: null,
         nomor_spm: '', dokumen_link: '', spby_link: '', tgl_rekam: normDate(today), perbantuan: false, kantor_id: kantor, tahun,
-        ...(noSpby ? { sakti_status: 'sudah', sakti_pada: new Date().toISOString() } : {})
+        ...(noSpby ? { sakti_status: 'sudah', sakti_pada: new Date().toISOString() } : {}),
+        ...(ex.length ? { sakti_paket: idKu } : {})
       });
-      if (error) throw new Error(error.message);
+      const idEx = ex.map(() => kgGenerateRandomId(10));
+      const semuaBaris = [dasarBaris(idKu, mak, Number(v('jm')) || 0)].concat(ex.map((e, i) => dasarBaris(idEx[i], e.mak, e.jumlah)));
+      const { error } = await sb.from('kegiatan').insert(semuaBaris);
+      if (error) throw new Error(/sakti_paket/i.test(error.message) ? 'Kolom sakti_paket belum ada di database. Jalankan supabase-sakti-paket.sql di Supabase terlebih dulu. (' + error.message + ')' : error.message);
       // Bahan untuk pencatatan otomatis ke SAKTI (dijalankan setelah konfirmasi tersimpan tampil)
-      if (!noSpby && !MOBILE) d._sakti = { id: idKu, mak, uraian: urKu, pelaksana: v('pv'), tglBayar: normDate(tb), tglMulai: normDate(tk), jumlah: Number(v('jm')) || 0, jenis: v('jn') || (window.saktiPref ? window.saktiPref.jenis() : 'UP'), petunjukItem: ((c.__pokUraian || {})[mak]) || '' };
+      const rincian = [{ id: idKu, mak, jumlah: Number(v('jm')) || 0, uraian: urKu }].concat(ex.map((e, i) => ({ id: idEx[i], mak: e.mak, jumlah: e.jumlah, uraian: urKu })));
+      if (!noSpby && !MOBILE) d._sakti = { id: idKu, mak, uraian: urKu, pelaksana: v('pv'), tglBayar: normDate(tb), tglMulai: normDate(tk), jumlah: rincian.reduce((t, r) => t + r.jumlah, 0), jenis: v('jn') || (window.saktiPref ? window.saktiPref.jenis() : 'UP'), petunjukItem: ((c.__pokUraian || {})[mak]) || '', rincian };
       // Foto/PDF kuitansi yang dibaca Jarwo -> Google Drive, tautan masuk kegiatan.dokumen_link
       if (d._file && window.kuitansiUnggah) {
-        try { await window.kuitansiUnggah(d._file, { id: idKu, uraian: urKu }); d._kuitOk = true; }
+        try {
+          await window.kuitansiUnggah(d._file, { id: idKu, uraian: urKu }); d._kuitOk = true;
+          if (idEx.length) { const { data: dk } = await sb.from('kegiatan').select('dokumen_link').eq('id', idKu).limit(1); const ln = dk && dk[0] && dk[0].dokumen_link; if (ln) await sb.from('kegiatan').update({ dokumen_link: ln }).in('id', idEx); }
+        }
         catch (e) { d._kuitGagal = e.message || String(e); }
       }
     } else {
