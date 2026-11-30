@@ -294,8 +294,8 @@
                     catat('  isi tabel Pendetailan: ' + (baris.length ? baris.join(' // ') : '(kosong)'));
                     if (!baris.length) throw new Error('Tabel Pendetailan masih kosong setelah Simpan. Berhenti; kirim tangkapan layar.');
                     await langkah('Tutup dialog Pendetailan', async () => {
-                        const x = [...dp.querySelectorAll('.ui-dialog-titlebar-close, button')].filter(terlihat).find(b => /close|^\s*(tutup|kembali|batal)\s*$/i.test((b.className || '') + ' ' + b.textContent) );
-                        if (!x) throw new Error('Tidak menemukan tombol tutup dialog Pendetailan.');
+                        const x = [...dp.querySelectorAll('button')].filter(terlihat).find(b => /^\s*Keluar\s*$/i.test(b.textContent));
+                        if (!x) throw new Error('Tombol Keluar di dialog Pendetailan tidak ditemukan.');
                         klik(x); await tunggu(1000); return 'ditutup';
                     });
                 }
@@ -310,7 +310,33 @@
                 klik(b); await tunggu(2000);
                 return dialogDengan(/Input\/Ubah Akun Belanja/i) ? 'dialog akun masih terbuka' : 'dialog akun tertutup';
             });
-            catat('\n■ Selesai (' + Math.round((Date.now() - mulai) / 1000) + ' dtk). Simpan FORM UTAMA tidak ditekan. Periksa tabel Detail Akun Belanja.');
+            if (job.simpanAkhir === false) { catat('\n■ Selesai (simpanAkhir=false): Simpan form utama TIDAK ditekan.'); return log.join('\n'); }
+            await langkah('Simpan form utama & baca No. Perintah Bayar', async () => {
+                if ([...document.querySelectorAll('.ui-dialog')].some(terlihat)) throw new Error('Masih ada dialog terbuka; tutup dulu.');
+                const pola = /\d{5}\/PB\/\d+\/\d{4}/g;
+                const ambil = () => new Set((document.body.innerText.match(pola) || []));
+                const sebelum = ambil();
+                catat('  nomor yang sudah ada sebelum Simpan: ' + sebelum.size);
+                const b = [...document.querySelectorAll('button')].filter(terlihat).filter(x => !x.closest('.ui-dialog') && /^\s*Simpan\s*$/i.test(x.textContent) && !x.disabled).pop();
+                if (!b) throw new Error('Tombol Simpan form utama tidak ditemukan/nonaktif.');
+                klik(b);
+                let baru = null;
+                for (let i = 0; i < 20 && !baru; i++) {
+                    await tunggu(700);
+                    const dlg = [...document.querySelectorAll('.ui-dialog')].filter(terlihat);
+                    if (dlg.length) { catat('  dialog muncul: ' + bersih(dlg[dlg.length - 1].textContent, 160) + ' | tombol: ' + [...dlg[dlg.length - 1].querySelectorAll('button')].filter(terlihat).map(x => bersih(x.textContent, 20)).join(', ')); throw new Error('Ada dialog konfirmasi setelah Simpan. Berhenti; kirim tangkapan layar.'); }
+                    const msg = [...document.querySelectorAll('.ui-growl-message, .ui-toast-message, .ui-messages, [class*="toast"]')].filter(terlihat).map(x => bersih(x.textContent, 120)).filter(Boolean);
+                    if (msg.length && i % 3 === 0) catat('  pesan SAKTI: ' + msg.join(' | '));
+                    baru = [...ambil()].find(n => !sebelum.has(n)) || null;
+                    if (!baru && i === 8) { const c = [...document.querySelectorAll('button')].filter(terlihat).find(x => !x.closest('.ui-dialog') && /^\s*Cari\s*$/i.test(x.textContent)); if (c) { catat('  menekan Cari untuk menyegarkan daftar'); klik(c); } }
+                }
+                if (!baru) throw new Error('Nomor Perintah Bayar baru tidak terdeteksi. Periksa SAKTI (mungkin sudah tersimpan).');
+                const spby = 'SPBy-' + parseInt(baru.slice(0, 5), 10);
+                self.__skHasil = { nomor: baru, spby };
+                catat('  nomor baru: ' + baru + '  =>  ' + spby);
+                return spby;
+            });
+            catat('\n■ Selesai (' + Math.round((Date.now() - mulai) / 1000) + ' dtk). Form utama tersimpan di SAKTI. Pajak diisi manual. Hapus data uji lewat tombol Hapus di SAKTI bila perlu.');
         } catch (e) { catat('\n■ BERHENTI: ' + e.message); }
         return log.join('\n');
     }
@@ -318,14 +344,14 @@
     const CONTOH = {
         tanggal: new Date().toISOString().slice(0, 10), jenis: 'TUP', sumberDana: 'RM', program: '015.09.WA',
         noRegister: '00000001', namaWP: 'Kantor Pos Denpasar', npwp: '', uraian: 'UJI COBA - jangan disimpan', aktifitas: '4701', kro: 'EBA', lokasi: '22.51',
-        akun: '521111', jumlah: 2000, itemUraian: '', itemPagu: 0, interkoneksi: ''
+        akun: '521111', jumlah: 2000, itemUraian: '', itemPagu: 0, interkoneksi: '', simpanAkhir: true
     };
     function panel() {
         const lama = document.getElementById('sk-rn'); if (lama) { lama.remove(); return; }
         const w = document.createElement('div'); w.id = 'sk-rn';
         w.style.cssText = 'position:fixed;right:12px;bottom:44px;z-index:2147483646;width:430px;background:#fff;border:1px solid #cbd5e1;border-radius:12px;padding:12px;font:12px sans-serif;color:#111;box-shadow:0 10px 30px rgba(0,0,0,.25)';
         const jd = document.createElement('b'); let ver = '?'; try { ver = chrome.runtime.getManifest().version; } catch (e) { }
-        jd.textContent = 'Uji isi form (Simpan form utama DILARANG) - v' + ver;
+        jd.textContent = 'Uji isi form SAKTI - v' + ver;
         const ta = document.createElement('textarea'); ta.style.cssText = 'width:100%;height:150px;margin-top:6px;font:11px monospace'; ta.value = JSON.stringify(CONTOH, null, 1);
         const lg = document.createElement('pre'); lg.id = 'sk-rn-log'; lg.style.cssText = 'height:190px;overflow:auto;background:#0f172a;color:#e2e8f0;padding:8px;border-radius:8px;margin:8px 0;white-space:pre-wrap;font:11px monospace';
         const b1 = document.createElement('button'); b1.textContent = 'Jalankan'; b1.style.cssText = 'padding:6px 14px;background:#16a34a;color:#fff;border:0;border-radius:8px;margin-right:6px;cursor:pointer';
