@@ -16,6 +16,14 @@
         if (job.selaluCek) return { ragu: true, alasan: 'akun ini (mis. honorarium) selalu perlu dicek detilnya.' };
         const cukup = rows.filter(o => !o.c[5] || angka(o.c[5]) >= jml);
         if (!cukup.length) return { ragu: true, alasan: 'tidak ada detail dengan sisa pagu mencukupi (' + jml + ').' };
+        if (job.petunjukItem) {                                                    // nama detail dari POK SiMAB
+            const kp = kata(job.petunjukItem);
+            if (kp.length) {
+                const sp = cukup.map(o => ({ o, s: kata(o.c[3]).filter(t => kp.some(x => mirip(x, t))).length })), mp = Math.max(...sp.map(x => x.s));
+                const atas = sp.filter(x => x.s === mp);
+                if (mp >= 1 && atas.length === 1) return { baris: atas[0].o, alasan: 'nama detail POK "' + job.petunjukItem + '" cocok dengan item "' + atas[0].o.c[3] + '"' };
+            }
+        }
         const u = kata(job.uraian);
         const skor = cukup.map(o => ({ o, s: kata(o.c[3]).filter(t => u.some(x => mirip(x, t))).length }));
         const maks = Math.max(...skor.map(x => x.s));

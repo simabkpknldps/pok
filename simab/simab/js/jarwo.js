@@ -319,12 +319,30 @@
         if (shown.some(r => r.kode === cur)) mkSel.value = cur; else if (shown.length) mkSel.selectedIndex = 0;
         info.textContent = shown.length ? (rows.length > 60 ? 'Menampilkan 60 dari ' + rows.length + ' — persempit pencarian.' : shown.length + ' pilihan.') : 'Tidak ada MAK yang cocok.';
       };
-      q0.oninput = () => draw(q0.value);
+      // Uraian otomatis mengikuti MAK: "Belanja barang|modal berupa <nama POK> berupa <keterangan kuitansi>"
+      const urEl = c.querySelector('#' + id + 'ur');
+      const ket0 = String(d.uraian || '').trim();
+      const ket = ket0.replace(/^\s*belanja\s+(barang|modal|jasa|perjalanan dinas)\s*(untuk|berupa)?\s*/i, '').trim();
+      let terakhirAuto = null;
+      const susunUraian = () => {
+        if (!urEl) return;
+        const kode = mkSel.value, r = all.concat(saran).find(x => x.kode === kode);
+        const akun = (String(kode).match(/\d{6}/) || [''])[0];
+        const awal = /^52/.test(akun) ? 'Belanja barang' : /^53/.test(akun) ? 'Belanja modal' : '';
+        if (!awal || !r) return;
+        const sekarang = urEl.value.trim();
+        if (sekarang && sekarang !== terakhirAuto && sekarang !== ket0) return;   // sudah Anda ubah sendiri: jangan ditimpa
+        const baru = awal + ' berupa ' + String(r.uraian || '').trim() + (ket ? ' berupa ' + ket : '');
+        urEl.value = baru; terakhirAuto = baru;
+      };
+      mkSel.addEventListener('change', susunUraian);
+      q0.oninput = () => { draw(q0.value); susunUraian(); };
       draw('');
       try {
         await waitSupabaseAuthReady();
         const { data } = await sb.from('pok').select('kode,uraian,sd').eq('kantor_id', getKantorAktif()).eq('tahun', await getTahunAktif()).limit(1000);
         all = data || [];
+        c.__pokUraian = Object.fromEntries(all.map(x => [x.kode, x.uraian]));
         if (!saran.length && akunHint.length === 6) q0.value = akunHint;
         draw(q0.value);
       } catch (_) { info.textContent = 'Daftar MAK belum bisa dimuat.'; }
@@ -443,7 +461,7 @@
       });
       if (error) throw new Error(error.message);
       // Bahan untuk pencatatan otomatis ke SAKTI (dijalankan setelah konfirmasi tersimpan tampil)
-      if (!noSpby && !MOBILE) d._sakti = { id: idKu, mak, uraian: urKu, pelaksana: v('pv'), tglBayar: normDate(tb), tglMulai: normDate(tk), jumlah: Number(v('jm')) || 0, jenis: v('jn') || (window.saktiPref ? window.saktiPref.jenis() : 'UP') };
+      if (!noSpby && !MOBILE) d._sakti = { id: idKu, mak, uraian: urKu, pelaksana: v('pv'), tglBayar: normDate(tb), tglMulai: normDate(tk), jumlah: Number(v('jm')) || 0, jenis: v('jn') || (window.saktiPref ? window.saktiPref.jenis() : 'UP'), petunjukItem: ((c.__pokUraian || {})[mak]) || '' };
       // Foto/PDF kuitansi yang dibaca Jarwo -> Google Drive, tautan masuk kegiatan.dokumen_link
       if (d._file && window.kuitansiUnggah) {
         try { await window.kuitansiUnggah(d._file, { id: idKu, uraian: urKu }); d._kuitOk = true; }

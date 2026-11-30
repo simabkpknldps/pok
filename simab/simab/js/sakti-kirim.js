@@ -36,7 +36,7 @@
             tanggal: tgl, jenis: d.jenis === 'TUP' ? 'TUP' : 'UP', sumberDana: sd || 'RM', program: KONF.program, noRegister: KONF.noRegister,
             namaWP: String(d.pelaksana || '').trim(), npwp: '', uraian: String(d.uraian || '').replace(/^\s*\(SPBy-\d+\)\s*/i, '').trim(),
             aktifitas: KONF.aktifitas, kro: KONF.kro, lokasi: KONF.lokasi, akun, jumlah: Math.round(Number(d.jumlah) || 0),
-            itemUraian: '', itemPagu: 0, interkoneksi: '', selaluCek: akun === '521115', simpanAkhir: true
+            itemUraian: '', itemPagu: 0, petunjukItem: String(d.petunjukItem || '').trim(), interkoneksi: '', selaluCek: akun === '521115', simpanAkhir: true
         };
     }
 
@@ -78,10 +78,12 @@
             const reqId = 'r' + Date.now() + '_' + (++reqSeq), k = kotak();
             aktifReq = reqId;
             let job = buatJob(d);
-            (async () => {   // sumber dana (RM/PNBP) dari POK bila belum diketahui
-                if (!d.sd && !/RM|PNBP/i.test(d.mak)) {
-                    try { await waitSupabaseAuthReady(); const { data } = await sb.from('pok').select('sd').eq('kode', String(d.mak).trim()).eq('kantor_id', getKantorAktif()).eq('tahun', await getTahunAktif()).limit(1); if (data && data[0] && data[0].sd) job = buatJob(Object.assign({}, d, { sd: data[0].sd })); } catch (_) { }
-                }
+            (async () => {   // sumber dana (RM/PNBP) dan nama detail POK sebagai petunjuk pemilihan detail COA
+                try {
+                    await waitSupabaseAuthReady();
+                    const { data } = await sb.from('pok').select('sd,uraian').eq('kode', String(d.mak).trim()).eq('kantor_id', getKantorAktif()).eq('tahun', await getTahunAktif()).limit(1);
+                    if (data && data[0]) job = buatJob(Object.assign({}, d, { sd: d.sd || data[0].sd, petunjukItem: d.petunjukItem || data[0].uraian }));
+                } catch (_) { }
             })().then(mulaiKirim);
             function mulaiKirim() {
             let batas = null;
