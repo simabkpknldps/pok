@@ -23,3 +23,6 @@ chrome.runtime.onMessage.addListener((msg, sender, balas) => {
 });
 
 chrome.tabs.onRemoved.addListener(async (id) => { const d = await baca(); if (d[id]) { delete d[id]; await tulis(d); } });
+
+// Klik ikon ekstensi di bilah atas -> buka kotak salin struktur form di tab SAKTI
+chrome.action.onClicked.addListener((tab) => { if (tab && tab.id != null) chrome.tabs.sendMessage(tab.id, { type: 'buka-pemindai' }).catch(() => { }); });
