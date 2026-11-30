@@ -89,8 +89,9 @@
             let batas = null;
             const akhiri = (hasil) => { clearTimeout(batas); delete dengar[reqId]; aktifReq = null; selesai(hasil); };
             const jalan = (txt) => { k.isi(`<div style="font-weight:600;margin-bottom:6px">Mencatat ke SAKTI</div><div style="color:#475569">${esc(txt)}</div><div style="margin-top:10px;font-size:12px;color:#64748b">Jangan menutup tab SAKTI sampai selesai. Kegiatan: ${esc(job.uraian.slice(0, 80))} (Rp ${job.jumlah.toLocaleString('id-ID')})</div>`); };
-            const galat = (pesan) => {
-                const x = k.isi(`<div style="font-weight:600;color:#b91c1c;margin-bottom:6px">Gagal mencatat ke SAKTI</div><div style="color:#334155">${esc(pesan)}</div><div style="margin-top:8px;font-size:12px;color:#64748b">Data tetap tersimpan di SiMAB. Bisa dikirim ulang lewat menu aksi "Kirim ke SAKTI".</div>${tbl('tutup', 'Tutup')}`);
+            const galat = (pesan, log) => {
+                const ekor = String(log || '').split('\n').slice(-18).join('\n');
+                const x = k.isi(`<div style="font-weight:600;color:#b91c1c;margin-bottom:6px">Gagal mencatat ke SAKTI</div><div style="color:#334155">${esc(pesan)}</div>${ekor ? `<details style="margin-top:8px;font-size:11px"><summary style="cursor:pointer;color:#64748b">Rincian langkah (untuk dikirim ke pengembang)</summary><pre style="white-space:pre-wrap;max-height:180px;overflow:auto;background:#0f172a;color:#e2e8f0;padding:8px;border-radius:8px;margin-top:4px;user-select:all">${esc(ekor)}</pre></details>` : ''}<div style="margin-top:8px;font-size:12px;color:#64748b">Data tetap tersimpan di SiMAB. Bisa dikirim ulang lewat menu aksi "Kirim ke SAKTI".</div>${tbl('tutup', 'Tutup')}`);
                 x.querySelector('[data-a=tutup]').onclick = () => { k.tutup(); akhiri({ status: 'galat', pesan }); };
             };
             const ragu = (pesan) => {
@@ -105,7 +106,7 @@
                 armBatas();
                 if (m.status === 'jalan') jalan(m.pesan || 'Memproses...');
                 else if (m.status === 'ragu') { clearTimeout(batas); ragu(m.pesan || 'Perlu memilih detail.'); }
-                else if (m.status === 'galat') { clearTimeout(batas); galat(m.pesan || 'Terjadi kesalahan.'); }
+                else if (m.status === 'galat') { clearTimeout(batas); galat(m.pesan || 'Terjadi kesalahan.', m.log); }
                 else if (m.status === 'sukses') {
                     clearTimeout(batas);
                     try {
