@@ -926,7 +926,7 @@ function renderPok() {
         const barColor = persenRealisasi >= 90 ? '#34C759' : (persenRealisasi >= 50 ? '#0071E3' : '#FF9F0A');
         const sisaStyle = sisa < 0 ? 'color: #FF3B30; font-weight:600;' : 'color: var(--label);';
 
-        return `<tr data-kode="${c}" data-seksi="${seksi}" data-edge="${rowEdge}" class="cursor-pointer transition" style="${rowStyle} border-bottom: 1px solid var(--divider);" onmouseover="this.style.filter='brightness(0.97)'" onmouseout="this.style.filter=''" onclick="toggleExpand('${c}', '${seksi}')">
+        return `<tr data-kode="${c}" data-seksi="${seksi}" data-edge="${rowEdge}" class="cursor-pointer transition pok-row" style="${rowStyle} border-bottom: 1px solid var(--divider);" onclick="toggleExpand('${c}', '${seksi}')">
             <td class="p-2 text-[11.5px] whitespace-nowrap text-right align-top" style="color: var(--label);" title="${c}">${kodeTampil}</td>
             <td class="p-2 align-top" style="${textStyle} padding-left:${paddingLeft}px">
                 <span class="whitespace-normal break-words${hasChildren ? ' pok-akum' : ''}"${hasChildren ? ` onclick="event.stopPropagation();openAkumulasiModal('${c}','${seksi}')" title="Klik untuk melihat total pagu, blokir, realisasi, dan sisa"` : ''}>${uraianHtml}</span>
