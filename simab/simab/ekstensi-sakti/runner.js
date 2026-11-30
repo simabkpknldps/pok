@@ -101,7 +101,7 @@
     }
     async function isiTeks(labelRe, nilai, jenis, root) {
         const f = await sampai(() => temukan(labelRe, jenis || 'teks', root), 4000);
-        if (!f) throw new Error('Isian "' + labelRe + '" tidak ditemukan.');
+        if (!f) throw new Error('Isian "' + String(labelRe).replace(/^\/\^?|\$?\/[a-z]*$/g, '') + '" tidak ditemukan.');
         if (f.inp.disabled || f.inp.readOnly) throw new Error('Isian "' + f.label + '" terkunci.');
         if (jenis === 'kalender') await ketik(f.inp, String(nilai)); else isiNilai(f.inp, String(nilai));
         await tunggu(400);
@@ -179,7 +179,18 @@
                 klik(calon[0].tr.cells[0]); await tunggu(300);
                 await tekanTombol('Pilih', dlg); await tunggu(800); return 'dipilih';
             });
-            await langkah('Uraian', async () => { await isiTeks(/^Uraian$/i, job.uraian, 'teks', document); return 'terisi'; });
+            await langkah('Uraian', async () => {
+                // Uraian form rekam = satu-satunya textarea di atas judul "Cari Perintah Bayar" (lebih andal daripada label berdasar posisi)
+                const h = kumpulTeks(document).find(c => /^Cari Perintah Bayar$/i.test(c.t)), batas = h ? h.y1 : Infinity;
+                const tas = [...document.querySelectorAll('textarea')].filter(x => terlihat(x) && !x.closest('.ui-dialog') && x.getBoundingClientRect().top < batas - 2);
+                let f = tas.length === 1 ? { inp: tas[0], label: 'Uraian' } : null;
+                if (!f) f = await sampai(() => temukan(/^Uraian$/i, 'teks', document), 3000);
+                if (!f) throw new Error('Isian Uraian di form rekam tidak ditemukan (textarea terlihat: ' + tas.length + ').');
+                if (f.inp.disabled || f.inp.readOnly) throw new Error('Isian Uraian terkunci.');
+                isiNilai(f.inp, job.uraian); await tunggu(400);
+                if (bersih(f.inp.value, 400) !== bersih(job.uraian, 400)) throw new Error('Uraian tidak diterima utuh (berisi: ' + bersih(f.inp.value, 80) + ').');
+                return 'terisi';
+            });
             await langkah('Aktifitas = ' + job.aktifitas, () => pilihDropdown(/Aktifitas/i, new RegExp(job.aktifitas), document));
             await langkah('KRO = ' + job.kro, () => pilihDropdown(/^KRO$/i, new RegExp(job.kro), document));
             await langkah('Lokasi = ' + job.lokasi, () => pilihDropdown(/^Lokasi$/i, new RegExp(job.lokasi.replace(/\./g, '\\.')), document));
