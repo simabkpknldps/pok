@@ -249,7 +249,68 @@
                 const sisa = temukan(/Sisa Pagu/i, 'teks', dp);
                 return f.inp.value + (sisa ? ' | Sisa Pagu: ' + sisa.inp.value : '');
             });
-            catat('\n■ Selesai tanpa Simpan (' + Math.round((Date.now() - mulai) / 1000) + ' dtk). Periksa SAKTI, lalu Batal untuk membuang isian uji.');
+            catat('\n■ Berhenti di Nilai (' + Math.round((Date.now() - mulai) / 1000) + ' dtk). Klik Lanjutkan (resume) untuk Simpan detail & akun, atau Batal untuk membuang.');
+        } catch (e) { catat('\n■ BERHENTI: ' + e.message); }
+        return log.join('\n');
+    }
+
+    // Lanjutkan (resume): dipakai setelah detail COA dipilih (otomatis atau manual). Menyimpan detail & akun, TIDAK menyimpan form utama.
+    async function lanjutkan(job) {
+        log = []; const mulai = Date.now();
+        try { catat('LANJUTKAN (resume) - versi ' + chrome.runtime.getManifest().version); } catch (e) { }
+        const langkah = async (nama, fn) => { catat('▶ ' + nama); try { const r = await fn(); catat('  ✓ ' + (r || 'ok')); return r; } catch (e) { catat('  ✗ ' + e.message); throw e; } };
+        const dialogDengan = (re) => [...document.querySelectorAll('.ui-dialog')].filter(terlihat).find(d => re.test(d.textContent));
+        const simpanDi = (d) => [...d.querySelectorAll('button')].filter(terlihat).filter(b => /^\s*Simpan\s*$/i.test(b.textContent) && !b.disabled).pop();
+        try {
+            await langkah('Popup Cari Detail COA', async () => {
+                const cari = dialogDengan(/Cari Detail COA/i);
+                if (!cari) return 'tidak terbuka (dilewati)';
+                const sorot = [...cari.querySelectorAll('tbody tr')].filter(terlihat).find(t => /highlight|selected/i.test(t.className));
+                if (!sorot) throw new Error('Popup terbuka tetapi belum ada baris yang disorot. Pilih baris dulu.');
+                await tekanTombol('Ok', cari); await tunggu(1000); return 'Ok ditekan pada baris sorotan';
+            });
+            let dp = dialogDengan(/Pendetailan COA/i);
+            if (dp) {
+                await langkah('Periksa Detail COA & Nilai', async () => {
+                    const kd = temukan(/^Kode COA/i, 'teks', dp), nl = temukan(/^Nilai\s*:?$/i, 'teks', dp);
+                    if (!kd || !kd.inp.value.trim()) throw new Error('Kode COA di Detail COA masih kosong. Pilih detailnya dulu.');
+                    if (!nl) throw new Error('Isian Nilai tidak ditemukan.');
+                    if (!nl.inp.value.replace(/\D/g, '') || nl.inp.value.replace(/\D/g, '') === '0') {
+                        if (nl.inp.disabled || nl.inp.readOnly) throw new Error('Nilai kosong dan terkunci.');
+                        isiNilai(nl.inp, String(job.jumlah)); await tunggu(400);
+                    }
+                    return 'Kode COA ' + bersih(kd.inp.value, 50) + ' | Nilai ' + nl.inp.value;
+                });
+                await langkah('Simpan detail (di dialog Pendetailan COA)', async () => {
+                    const b = simpanDi(dp); if (!b) throw new Error('Tombol Simpan di dialog Pendetailan tidak ditemukan/nonaktif.');
+                    klik(b); await tunggu(2000);
+                    const msg = [...document.querySelectorAll('.ui-growl-message, .ui-toast-message, .ui-messages, .ui-message, [class*="toast"]')].filter(terlihat).map(x => bersih(x.textContent, 100)).filter(Boolean);
+                    if (msg.length) catat('  pesan SAKTI: ' + msg.join(' | '));
+                    return dialogDengan(/Pendetailan COA/i) ? 'dialog Pendetailan masih terbuka' : 'dialog Pendetailan tertutup';
+                });
+                dp = dialogDengan(/Pendetailan COA/i);
+                if (dp) {
+                    const baris = [...dp.querySelectorAll('tbody tr')].filter(terlihat).map(t => bersih(t.textContent, 110)).filter(t => t && !/data kosong/i.test(t));
+                    catat('  isi tabel Pendetailan: ' + (baris.length ? baris.join(' // ') : '(kosong)'));
+                    if (!baris.length) throw new Error('Tabel Pendetailan masih kosong setelah Simpan. Berhenti; kirim tangkapan layar.');
+                    await langkah('Tutup dialog Pendetailan', async () => {
+                        const x = [...dp.querySelectorAll('.ui-dialog-titlebar-close, button')].filter(terlihat).find(b => /close|^\s*(tutup|kembali|batal)\s*$/i.test((b.className || '') + ' ' + b.textContent) );
+                        if (!x) throw new Error('Tidak menemukan tombol tutup dialog Pendetailan.');
+                        klik(x); await tunggu(1000); return 'ditutup';
+                    });
+                }
+            }
+            await langkah('Simpan akun (dialog Input/Ubah Akun Belanja)', async () => {
+                const da = dialogDengan(/Input\/Ubah Akun Belanja/i);
+                if (!da) throw new Error('Dialog Input/Ubah Akun Belanja tidak terbuka.');
+                const jml = temukan(/^Jumlah/i, 'teks', da);
+                catat('  Jumlah akun: ' + (jml ? jml.inp.value : '?'));
+                if (jml && !jml.inp.value.replace(/\D/g, '').replace(/^0+$/, '')) throw new Error('Jumlah akun masih 0: detail belum tersimpan. Berhenti.');
+                const b = simpanDi(da); if (!b) throw new Error('Tombol Simpan akun tidak ditemukan.');
+                klik(b); await tunggu(2000);
+                return dialogDengan(/Input\/Ubah Akun Belanja/i) ? 'dialog akun masih terbuka' : 'dialog akun tertutup';
+            });
+            catat('\n■ Selesai (' + Math.round((Date.now() - mulai) / 1000) + ' dtk). Simpan FORM UTAMA tidak ditekan. Periksa tabel Detail Akun Belanja.');
         } catch (e) { catat('\n■ BERHENTI: ' + e.message); }
         return log.join('\n');
     }
@@ -264,21 +325,23 @@
         const w = document.createElement('div'); w.id = 'sk-rn';
         w.style.cssText = 'position:fixed;right:12px;bottom:44px;z-index:2147483646;width:430px;background:#fff;border:1px solid #cbd5e1;border-radius:12px;padding:12px;font:12px sans-serif;color:#111;box-shadow:0 10px 30px rgba(0,0,0,.25)';
         const jd = document.createElement('b'); let ver = '?'; try { ver = chrome.runtime.getManifest().version; } catch (e) { }
-        jd.textContent = 'Uji isi form (TANPA Simpan) - v' + ver;
+        jd.textContent = 'Uji isi form (Simpan form utama DILARANG) - v' + ver;
         const ta = document.createElement('textarea'); ta.style.cssText = 'width:100%;height:150px;margin-top:6px;font:11px monospace'; ta.value = JSON.stringify(CONTOH, null, 1);
         const lg = document.createElement('pre'); lg.id = 'sk-rn-log'; lg.style.cssText = 'height:190px;overflow:auto;background:#0f172a;color:#e2e8f0;padding:8px;border-radius:8px;margin:8px 0;white-space:pre-wrap;font:11px monospace';
         const b1 = document.createElement('button'); b1.textContent = 'Jalankan'; b1.style.cssText = 'padding:6px 14px;background:#16a34a;color:#fff;border:0;border-radius:8px;margin-right:6px;cursor:pointer';
         const b2 = document.createElement('button'); b2.textContent = 'Salin log'; b2.style.cssText = 'padding:6px 14px;background:#0071e3;color:#fff;border:0;border-radius:8px;margin-right:6px;cursor:pointer';
+        const b4 = document.createElement('button'); b4.textContent = 'Lanjutkan (resume)'; b4.style.cssText = 'padding:6px 14px;background:#f59e0b;color:#fff;border:0;border-radius:8px;margin-right:6px;cursor:pointer';
         const b3 = document.createElement('button'); b3.textContent = 'Tutup'; b3.style.cssText = 'padding:6px 14px;border:1px solid #ccc;border-radius:8px;background:#fff;cursor:pointer';
         b1.onclick = async () => { let job; try { job = JSON.parse(ta.value); } catch (e) { lg.textContent = 'JSON tidak valid: ' + e.message; return; } b1.disabled = true; lg.textContent = ''; await jalankan(job); b1.disabled = false; };
         b2.onclick = () => { const t = document.createElement('textarea'); t.value = lg.textContent; document.body.appendChild(t); t.select(); try { document.execCommand('copy'); b2.textContent = 'Tersalin'; } catch (e) { } t.remove(); };
+        b4.onclick = async () => { let job; try { job = JSON.parse(ta.value); } catch (e) { lg.textContent = 'JSON tidak valid: ' + e.message; return; } b1.disabled = b4.disabled = true; lg.textContent = ''; await lanjutkan(job); b1.disabled = b4.disabled = false; };
         b3.onclick = () => w.remove();
-        const bar = document.createElement('div'); bar.append(b1, b2, b3);
+        const bar = document.createElement('div'); bar.append(b1, b4, b2, b3);
         w.append(jd, ta, lg, bar); document.body.appendChild(w);
     }
     const tb = document.createElement('button');
     tb.textContent = 'SiMAB: uji isi form'; tb.style.cssText = 'position:fixed;left:8px;bottom:36px;z-index:2147483000;padding:5px 10px;font:11px sans-serif;background:#16a34a;color:#fff;border:0;border-radius:8px;opacity:.9;cursor:pointer';
     tb.onclick = panel;
     if (document.body) document.body.appendChild(tb);
-    self.__skRunner = { jalankan };
+    self.__skRunner = { jalankan, lanjutkan };
 })();
