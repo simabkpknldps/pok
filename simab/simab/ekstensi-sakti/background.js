@@ -11,6 +11,7 @@ chrome.runtime.onMessage.addListener((msg, sender, balas) => {
             const d = await baca();
             d[sender.tab.id] = { aktif: !!msg.aktif, ts: Date.now() };
             await tulis(d);
+            try { await chrome.action.setBadgeText({ tabId: sender.tab.id, text: msg.aktif ? 'ON' : '?' }); await chrome.action.setBadgeBackgroundColor({ tabId: sender.tab.id, color: msg.aktif ? '#16a34a' : '#9ca3af' }); } catch (e) { }
             balas({ ok: true });
         } else if (msg && msg.type === 'sakti-status') {
             const d = await baca(), now = Date.now();
