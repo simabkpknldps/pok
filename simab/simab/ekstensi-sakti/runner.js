@@ -1,0 +1,195 @@
+// Pelaksana pengisian form "Mencatat Perintah Bayar" di SAKTI.
+// TAHAP A (uji coba): mengisi sampai daftar detail COA, TIDAK pernah menekan Simpan/Ubah/Hapus.
+(function () {
+    const SK = self.__sk; if (!SK) return;
+    const { terlihat, bersih, kumpulTeks, labelGeo, komponenEl, tunggu } = SK;
+    const BULAN = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+    const TERLARANG = /^(simpan|hapus|ubah)$/i;     // tahap uji: tombol ini tidak boleh ditekan
+
+    let log = [];
+    const catat = (t) => { log.push(t); const el = document.getElementById('sk-rn-log'); if (el) { el.textContent = log.join('\n'); el.scrollTop = el.scrollHeight; } };
+
+    async function sampai(fn, ms, langkah) {
+        const t0 = Date.now();
+        while (Date.now() - t0 < (ms || 5000)) { const v = fn(); if (v) return v; await tunggu(langkah || 100); }
+        return null;
+    }
+    function klik(el) {
+        try { el.scrollIntoView({ block: 'center' }); } catch (e) { }
+        ['mousedown', 'mouseup', 'click'].forEach(t => el.dispatchEvent(new MouseEvent(t, { bubbles: true, cancelable: true, view: window })));
+    }
+    function isiNilai(el, v) {
+        el.focus();
+        const proto = el.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+        Object.getOwnPropertyDescriptor(proto, 'value').set.call(el, v);
+        ['input', 'keyup', 'change', 'blur'].forEach(t => el.dispatchEvent(t === 'keyup' ? new KeyboardEvent(t, { bubbles: true }) : new Event(t, { bubbles: true })));
+    }
+    // Akar pencarian: dialog paling atas yang terlihat, kalau tidak ada = seluruh halaman
+    function akar() { const d = [...document.querySelectorAll('.ui-dialog')].filter(terlihat); return d.length ? d[d.length - 1] : document; }
+    function tombolCari(teks, root) {
+        const t = String(teks);
+        if (TERLARANG.test(t)) throw new Error('Tombol "' + t + '" dilarang di tahap uji coba.');
+        return [...(root || akar()).querySelectorAll('button')].filter(terlihat).find(b => bersih(b.textContent, 40).toLowerCase() === t.toLowerCase());
+    }
+    async function tekanTombol(teks, root) {
+        const b = await sampai(() => tombolCari(teks, root), 5000);
+        if (!b) throw new Error('Tombol "' + teks + '" tidak ditemukan.');
+        klik(b);
+    }
+    // Cari komponen/isian berdasarkan label
+    function temukan(labelRe, jenis, root) {
+        const r = root || akar(), teks = kumpulTeks(r);
+        const sel = jenis === 'dropdown' ? 'p-dropdown' : jenis === 'kalender' ? 'p-calendar' : 'input, textarea';
+        for (const el of r.querySelectorAll(sel)) {
+            if (!terlihat(el)) continue;
+            const inp = el.matches('input, textarea') ? el : el.querySelector('input, textarea');
+            if (!inp) continue;
+            if (jenis === 'teks' && komponen(inp)) continue;
+            const lb = labelGeo(inp, teks);
+            if (labelRe.test(lb)) return { el, inp, label: lb };
+        }
+        return null;
+    }
+    function komponen(el) { const p = komponenEl(el); return p && !/^P-CHECKBOX$/i.test(p.tagName) ? p : null; }
+
+    async function pilihDropdown(labelRe, itemRe, root) {
+        const f = await sampai(() => temukan(labelRe, 'dropdown', root), 4000);
+        if (!f) throw new Error('Dropdown "' + labelRe + '" tidak ditemukan.');
+        if (f.inp.disabled) throw new Error('Dropdown "' + f.label + '" masih terkunci.');
+        klik(f.el.querySelector('.ui-dropdown') || f.el);
+        const li = await sampai(() => [...document.querySelectorAll('.ui-dropdown-panel .ui-dropdown-items li')].filter(terlihat).find(x => itemRe.test(x.textContent)), 4000);
+        if (!li) { klik(f.el.querySelector('.ui-dropdown') || f.el); throw new Error('Pilihan ' + itemRe + ' tidak ada di "' + f.label + '".'); }
+        klik(li);
+        await tunggu(500);
+        const tampil = bersih(f.el.textContent, 80);
+        if (!itemRe.test(tampil)) throw new Error('"' + f.label + '" tidak berubah (tampil: ' + tampil + ').');
+        return tampil;
+    }
+    async function pilihRadio(nama, labelRe) {
+        const kandidat = [...document.querySelectorAll('p-radiobutton')].filter(terlihat).find(p => { const i = p.querySelector('input'); return i && i.name === nama && labelRe.test(bersih(p.textContent, 30)); });
+        if (!kandidat) throw new Error('Pilihan radio ' + labelRe + ' tidak ditemukan.');
+        const i = kandidat.querySelector('input');
+        if (i.disabled) throw new Error('Pilihan radio ' + labelRe + ' terkunci.');
+        klik(kandidat.querySelector('.ui-radiobutton-box') || kandidat.querySelector('label') || kandidat);
+        await tunggu(300);
+        if (!i.checked) throw new Error('Radio ' + labelRe + ' tidak terpilih.');
+    }
+    async function isiTeks(labelRe, nilai, jenis, root) {
+        const f = await sampai(() => temukan(labelRe, jenis || 'teks', root), 4000);
+        if (!f) throw new Error('Isian "' + labelRe + '" tidak ditemukan.');
+        if (f.inp.disabled || f.inp.readOnly) throw new Error('Isian "' + f.label + '" terkunci.');
+        isiNilai(f.inp, String(nilai)); await tunggu(300);
+        if (bersih(f.inp.value, 200) !== bersih(String(nilai), 200)) throw new Error('Isian "' + f.label + '" tidak menerima nilai (berisi: ' + f.inp.value + ').');
+        return f;
+    }
+    function tglSakti(v) {                          // "2026-11-30" atau "30 Nov 2026" -> "30 Nov 2026"
+        const m = String(v).match(/^(\d{4})-(\d{2})-(\d{2})/);
+        return m ? (parseInt(m[3], 10) + ' ' + BULAN[parseInt(m[2], 10) - 1] + ' ' + m[1]) : String(v);
+    }
+    function barisTabel(root) {
+        return [...root.querySelectorAll('tbody tr')].filter(terlihat).map(tr => [...tr.cells].map(td => bersih(td.textContent, 70))).filter(c => c.join('').length > 0 && !/data kosong/i.test(c.join(' ')));
+    }
+
+    async function jalankan(job) {
+        log = []; const mulai = Date.now();
+        const langkah = async (nama, fn) => { catat('▶ ' + nama); try { const r = await fn(); catat('  ✓ ' + (r || 'ok')); return r; } catch (e) { catat('  ✗ ' + e.message); throw e; } };
+        try {
+            if (!/Mencatat Perintah Bayar/i.test(document.title) && !document.body.innerText.includes('Detail Perintah Bayar')) throw new Error('Buka dulu menu Pembayaran > RUH Pembayaran > Mencatat Perintah Bayar.');
+            await langkah('Klik Rekam', async () => {
+                const b = tombolCari('Rekam', document); if (!b) throw new Error('Tombol Rekam tidak ada.');
+                if (b.disabled) return 'sudah dalam mode rekam (tombol Rekam nonaktif)';
+                klik(b);
+                const t = await sampai(() => { const f = temukan(/Tanggal Perintah Bayar/i, 'kalender', document); return f && !f.inp.disabled ? f : null; }, 6000);
+                if (!t) throw new Error('Form tidak terbuka setelah Rekam.'); return 'form terbuka';
+            });
+            await langkah('Tanggal Perintah Bayar = ' + tglSakti(job.tanggal), async () => { const f = await isiTeks(/Tanggal Perintah Bayar/i, tglSakti(job.tanggal), 'kalender', document); return f.inp.value; });
+            await langkah('Jenis = ' + job.jenis, async () => { await pilihRadio('rbJenisPerintahBayar', new RegExp('^' + job.jenis + '$', 'i')); return 'terpilih'; });
+            if (job.interkoneksi) catat('• Interkoneksi (akun 524) dilewati di Tahap A.');
+            await langkah('Sumber Dana = ' + job.sumberDana, () => pilihDropdown(/Sumber Dana/i, new RegExp('^\\s*' + job.sumberDana + '\\b', 'i'), document));
+            await tunggu(800);
+            await langkah('Periksa KPPN / Cara Penarikan / No. Register terisi', async () => {
+                const dr = [/KPPN/i, /Cara Penarikan/i, /No\. ?Register/i].map(re => { const f = temukan(re, 'dropdown', document); return f ? bersih(f.el.textContent, 40) : '(tidak ditemukan)'; });
+                return dr.join(' | ');
+            });
+            await langkah('Program = ' + job.program, () => pilihDropdown(/^Program$/i, new RegExp(job.program.replace(/\./g, '\\.'), 'i'), document));
+            await langkah('NPWP: buka pencarian Wajib Pajak', async () => {
+                const f = temukan(/^NPWP$/i, 'teks', document); if (!f) throw new Error('Isian NPWP tidak ditemukan.');
+                const r = f.inp.getBoundingClientRect();
+                const b = [...document.querySelectorAll('button')].filter(terlihat).map(x => ({ x, r: x.getBoundingClientRect() }))
+                    .filter(o => o.r.left >= r.right - 6 && Math.abs((o.r.top + o.r.height / 2) - (r.top + r.height / 2)) < 20).sort((p, q) => p.r.left - q.r.left)[0];
+                if (!b) throw new Error('Tombol cari di sebelah NPWP tidak ditemukan.');
+                klik(b.x);
+                const dlg = await sampai(() => [...document.querySelectorAll('.ui-dialog')].filter(terlihat).find(d => /Wajib Pajak/i.test(d.textContent)), 5000);
+                if (!dlg) throw new Error('Popup Data Wajib Pajak tidak muncul.'); return 'popup terbuka';
+            });
+            await langkah('Cari Wajib Pajak: ' + (job.npwp || job.namaWP), async () => {
+                const dlg = akar();
+                if (job.npwp) await isiTeks(/^NPWP$/i, job.npwp, 'teks', dlg); else await isiTeks(/Nama Wajib Pajak/i, job.namaWP, 'teks', dlg);
+                const ikon = [...dlg.querySelectorAll('button')].filter(terlihat).find(b => /search|cari/i.test(b.innerHTML) || /search/i.test(b.className));
+                if (ikon) klik(ikon); else { const f = temukan(/Nama Wajib Pajak|^NPWP$/i, 'teks', dlg); f.inp.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', keyCode: 13, bubbles: true })); }
+                await tunggu(1500);
+                const baris = barisTabel(dlg);
+                catat('  hasil: ' + baris.length + ' baris' + baris.slice(0, 5).map(b => '\n   - ' + b.join(' | ')).join(''));
+                if (baris.length !== 1) throw new Error(baris.length ? 'Lebih dari satu Wajib Pajak cocok: pilih manual lalu jalankan ulang.' : 'Tidak ada Wajib Pajak yang cocok.');
+                const tr = [...dlg.querySelectorAll('tbody tr')].filter(terlihat).find(t => !/data kosong/i.test(t.textContent));
+                klik(tr.cells[0]); await tunggu(300);
+                await tekanTombol('Pilih', dlg); await tunggu(800); return 'dipilih';
+            });
+            await langkah('Uraian', async () => { await isiTeks(/^Uraian$/i, job.uraian, 'teks', document); return 'terisi'; });
+            await langkah('Aktifitas = ' + job.aktifitas, () => pilihDropdown(/Aktifitas/i, new RegExp(job.aktifitas), document));
+            await langkah('KRO = ' + job.kro, () => pilihDropdown(/^KRO$/i, new RegExp(job.kro), document));
+            await langkah('Lokasi = ' + job.lokasi, () => pilihDropdown(/^Lokasi$/i, new RegExp(job.lokasi.replace(/\./g, '\\.')), document));
+            await langkah('Detail Akun Belanja > Tambah', async () => {
+                const dlg0 = document;
+                const semua = [...dlg0.querySelectorAll('button')].filter(terlihat).filter(b => bersih(b.textContent, 20) === 'Tambah');
+                if (!semua.length) throw new Error('Tombol Tambah tidak ditemukan.');
+                klik(semua[0]);                         // Tambah pertama = Detail Akun Belanja
+                const d = await sampai(() => [...document.querySelectorAll('.ui-dialog')].filter(terlihat).find(x => /Akun Belanja/i.test(x.textContent)), 5000);
+                if (!d) throw new Error('Dialog Input/Ubah Akun Belanja tidak muncul.'); return 'dialog terbuka';
+            });
+            await langkah('Akun = ' + job.akun, () => pilihDropdown(/^Akun/i, new RegExp('^\\s*' + job.akun), akar()));
+            await langkah('Jumlah = ' + job.jumlah, async () => { await isiTeks(/^Jumlah/i, job.jumlah, 'teks', akar()); return 'terisi'; });
+            await langkah('Pendetailan: buka daftar COA', async () => {
+                await tekanTombol('Pendetailan');
+                const d = await sampai(() => [...document.querySelectorAll('.ui-dialog')].filter(terlihat).find(x => /Cari Detail COA/i.test(x.textContent)), 6000);
+                if (!d) throw new Error('Popup Cari Detail COA tidak muncul.');
+                await tunggu(1200);
+                const baris = barisTabel(d);
+                catat('  ' + baris.length + ' baris detail COA di halaman ini:');
+                baris.slice(0, 12).forEach(b => catat('   - ' + b.join(' | ')));
+                const kata = String(job.itemUraian || '').toLowerCase().split(/\s+/).filter(w => w.length > 3);
+                const cocok = baris.filter(b => { const t = b.join(' ').toLowerCase(); return (!kata.length || kata.every(w => t.includes(w))) && (!job.itemPagu || b.some(c => c.replace(/\D/g, '') === String(job.itemPagu))); });
+                return cocok.length === 1 ? 'COCOK TUNGGAL: ' + cocok[0].join(' | ') : (cocok.length ? cocok.length + ' baris cocok (ragu, perlu dipilih manual)' : 'tidak ada baris yang cocok dengan petunjuk');
+            });
+            catat('\n■ Selesai tanpa Simpan (' + Math.round((Date.now() - mulai) / 1000) + ' dtk). Periksa SAKTI, lalu Batal untuk membuang isian uji.');
+        } catch (e) { catat('\n■ BERHENTI: ' + e.message); }
+        return log.join('\n');
+    }
+
+    const CONTOH = {
+        tanggal: new Date().toISOString().slice(0, 10), jenis: 'TUP', sumberDana: 'RM', program: '015.09.WA',
+        namaWP: 'pos', npwp: '', uraian: 'UJI COBA - jangan disimpan', aktifitas: '4701', kro: 'EBA', lokasi: '22.51',
+        akun: '521111', jumlah: 2000, itemUraian: '', itemPagu: 0, interkoneksi: ''
+    };
+    function panel() {
+        const lama = document.getElementById('sk-rn'); if (lama) { lama.remove(); return; }
+        const w = document.createElement('div'); w.id = 'sk-rn';
+        w.style.cssText = 'position:fixed;right:12px;bottom:44px;z-index:2147483646;width:430px;background:#fff;border:1px solid #cbd5e1;border-radius:12px;padding:12px;font:12px sans-serif;color:#111;box-shadow:0 10px 30px rgba(0,0,0,.25)';
+        const jd = document.createElement('b'); jd.textContent = 'Uji isi form (TANPA Simpan)';
+        const ta = document.createElement('textarea'); ta.style.cssText = 'width:100%;height:150px;margin-top:6px;font:11px monospace'; ta.value = JSON.stringify(CONTOH, null, 1);
+        const lg = document.createElement('pre'); lg.id = 'sk-rn-log'; lg.style.cssText = 'height:190px;overflow:auto;background:#0f172a;color:#e2e8f0;padding:8px;border-radius:8px;margin:8px 0;white-space:pre-wrap;font:11px monospace';
+        const b1 = document.createElement('button'); b1.textContent = 'Jalankan'; b1.style.cssText = 'padding:6px 14px;background:#16a34a;color:#fff;border:0;border-radius:8px;margin-right:6px;cursor:pointer';
+        const b2 = document.createElement('button'); b2.textContent = 'Salin log'; b2.style.cssText = 'padding:6px 14px;background:#0071e3;color:#fff;border:0;border-radius:8px;margin-right:6px;cursor:pointer';
+        const b3 = document.createElement('button'); b3.textContent = 'Tutup'; b3.style.cssText = 'padding:6px 14px;border:1px solid #ccc;border-radius:8px;background:#fff;cursor:pointer';
+        b1.onclick = async () => { let job; try { job = JSON.parse(ta.value); } catch (e) { lg.textContent = 'JSON tidak valid: ' + e.message; return; } b1.disabled = true; lg.textContent = ''; await jalankan(job); b1.disabled = false; };
+        b2.onclick = () => { const t = document.createElement('textarea'); t.value = lg.textContent; document.body.appendChild(t); t.select(); try { document.execCommand('copy'); b2.textContent = 'Tersalin'; } catch (e) { } t.remove(); };
+        b3.onclick = () => w.remove();
+        const bar = document.createElement('div'); bar.append(b1, b2, b3);
+        w.append(jd, ta, lg, bar); document.body.appendChild(w);
+    }
+    const tb = document.createElement('button');
+    tb.textContent = 'SiMAB: uji isi form'; tb.style.cssText = 'position:fixed;left:8px;bottom:36px;z-index:2147483000;padding:5px 10px;font:11px sans-serif;background:#16a34a;color:#fff;border:0;border-radius:8px;opacity:.9;cursor:pointer';
+    tb.onclick = panel;
+    if (document.body) document.body.appendChild(tb);
+    self.__skRunner = { jalankan };
+})();
