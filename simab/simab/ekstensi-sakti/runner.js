@@ -226,9 +226,16 @@
             });
             await langkah('Nilai = ' + job.jumlah, async () => {
                 const dp = dialogDengan(/Pendetailan COA/i); if (!dp) throw new Error('Dialog Pendetailan COA tidak terbuka.');
-                const f = await sampai(() => temukan(/^Nilai$/i, 'teks', dp), 4000);
-                if (!f) throw new Error('Isian Nilai tidak ditemukan.');
-                if (f.inp.disabled || f.inp.readOnly) throw new Error('Isian Nilai terkunci (detail COA belum terpilih?).');
+                const kunci = (x) => x.disabled || x.readOnly;
+                const daftar = () => [...dp.querySelectorAll('input, textarea')].filter(terlihat).map(i => '   · ' + bersih(labelGeo(i, kumpulTeks(dp)), 40) + ' = "' + bersih(i.value, 40) + '"' + (kunci(i) ? ' [terkunci]' : ''));
+                let f = await sampai(() => temukan(/^Nilai\s*:?$/i, 'teks', dp), 4000);
+                if (!f) { catat('  isian di dialog:'); daftar().forEach(catat); throw new Error('Isian Nilai tidak ditemukan.'); }
+                if (kunci(f.inp)) {
+                    catat('  Nilai terkunci; mencoba tombol Tambah di dialog Pendetailan');
+                    const tb = [...dp.querySelectorAll('button')].filter(terlihat).find(b => /^\s*Tambah\s*$/i.test(b.textContent) && !b.disabled);
+                    if (tb) { klik(tb); await tunggu(800); f = temukan(/^Nilai\s*:?$/i, 'teks', dp) || f; }
+                }
+                if (kunci(f.inp)) { catat('  isian di dialog:'); daftar().forEach(catat); throw new Error('Isian Nilai masih terkunci (lihat daftar isian di atas).'); }
                 isiNilai(f.inp, String(job.jumlah)); await tunggu(400);
                 if (f.inp.value.replace(/\D/g, '') !== String(job.jumlah).replace(/\D/g, '')) throw new Error('Nilai tidak diterima (berisi: ' + f.inp.value + ').');
                 const sisa = temukan(/Sisa Pagu/i, 'teks', dp);
