@@ -62,7 +62,8 @@
         if (!li) { klik(f.el.querySelector('.ui-dropdown') || f.el); throw new Error('Pilihan ' + itemRe + ' tidak ada di "' + f.label + '".'); }
         klik(li);
         await tunggu(500);
-        const tampil = bersih(f.el.textContent, 80);
+        const lab = f.el.querySelector('.ui-dropdown-label');
+        const tampil = bersih(lab ? lab.textContent : f.el.textContent, 80);
         if (!itemRe.test(tampil)) throw new Error('"' + f.label + '" tidak berubah (tampil: ' + tampil + ').');
         return tampil;
     }
@@ -150,11 +151,18 @@
                 const ikon = [...dlg.querySelectorAll('button')].filter(terlihat).find(b => /search|cari/i.test(b.innerHTML) || /search/i.test(b.className));
                 if (ikon) klik(ikon); else { const f = temukan(/Nama Wajib Pajak|^NPWP$/i, 'teks', dlg); f.inp.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', keyCode: 13, bubbles: true })); }
                 await tunggu(1500);
-                const baris = barisTabel(dlg);
-                catat('  hasil: ' + baris.length + ' baris' + baris.slice(0, 5).map(b => '\n   - ' + b.join(' | ')).join(''));
-                if (baris.length !== 1) throw new Error(baris.length ? 'Lebih dari satu Wajib Pajak cocok: pilih manual lalu jalankan ulang.' : 'Tidak ada Wajib Pajak yang cocok.');
-                const tr = [...dlg.querySelectorAll('tbody tr')].filter(terlihat).find(t => !/data kosong/i.test(t.textContent));
-                klik(tr.cells[0]); await tunggu(300);
+                const trs = [...dlg.querySelectorAll('tbody tr')].filter(terlihat).map(tr => ({ tr, c: [...tr.cells].map(td => bersih(td.textContent, 70)) })).filter(o => o.c.join('').length > 0 && !/data kosong/i.test(o.c.join(' ')));
+                catat('  hasil: ' + trs.length + ' baris' + trs.slice(0, 6).map(o => '\n   - ' + o.c.join(' | ')).join(''));
+                const norm = t => String(t || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+                let calon = trs;
+                if (job.npwp) calon = trs.filter(o => String(o.c[0]).replace(/\D/g, '') === String(job.npwp).replace(/\D/g, ''));
+                else {
+                    const n = norm(job.namaWP), persis = trs.filter(o => norm(o.c[2]) === n);
+                    calon = persis.length ? persis : trs.filter(o => norm(o.c[2]).includes(n));
+                }
+                if (calon.length !== 1) throw new Error(calon.length ? calon.length + ' Wajib Pajak masih cocok. Isi nama selengkapnya atau NPWP persis di panel uji, lalu jalankan ulang.' : 'Tidak ada Wajib Pajak yang cocok persis. Periksa nama/NPWP di panel uji.');
+                catat('  dipilih: ' + calon[0].c.slice(0, 3).join(' | '));
+                klik(calon[0].tr.cells[0]); await tunggu(300);
                 await tekanTombol('Pilih', dlg); await tunggu(800); return 'dipilih';
             });
             await langkah('Uraian', async () => { await isiTeks(/^Uraian$/i, job.uraian, 'teks', document); return 'terisi'; });
