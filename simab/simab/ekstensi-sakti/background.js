@@ -1,0 +1,24 @@
+// Menyimpan laporan terakhir tiap tab SAKTI dan menjawab pertanyaan SiMAB.
+const BATAS_MS = 150000;   // tab latar bisa dilambatkan Chrome; beri toleransi 2,5 menit
+const KUNCI = 'saktiTab';
+
+async function baca() { const o = await chrome.storage.session.get(KUNCI); return o[KUNCI] || {}; }
+async function tulis(v) { await chrome.storage.session.set({ [KUNCI]: v }); }
+
+chrome.runtime.onMessage.addListener((msg, sender, balas) => {
+    (async () => {
+        if (msg && msg.type === 'sakti-ping' && sender.tab) {
+            const d = await baca();
+            d[sender.tab.id] = { aktif: !!msg.aktif, ts: Date.now() };
+            await tulis(d);
+            balas({ ok: true });
+        } else if (msg && msg.type === 'sakti-status') {
+            const d = await baca(), now = Date.now();
+            const aktif = Object.values(d).some(x => x.aktif && now - x.ts < BATAS_MS);
+            balas({ aktif, versi: chrome.runtime.getManifest().version });
+        } else balas({});
+    })();
+    return true;   // jawaban async
+});
+
+chrome.tabs.onRemoved.addListener(async (id) => { const d = await baca(); if (d[id]) { delete d[id]; await tulis(d); } });
