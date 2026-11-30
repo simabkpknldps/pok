@@ -187,18 +187,52 @@
                 if (!d) throw new Error('Dialog Input/Ubah Akun Belanja tidak muncul.'); return 'dialog terbuka';
             });
             await langkah('Akun = ' + job.akun, () => pilihDropdown(/^Akun/i, new RegExp('^\\s*' + job.akun), akar()));
-            await langkah('Jumlah = ' + job.jumlah, async () => { await isiTeks(/^Jumlah/i, job.jumlah, 'teks', akar()); return 'terisi'; });
-            await langkah('Pendetailan: buka daftar COA', async () => {
+            // Jumlah di dialog Akun terisi sendiri setelah Pendetailan; nilai diketik di kolom "Nilai" dialog Pendetailan COA.
+            const dialogDengan = (re) => [...document.querySelectorAll('.ui-dialog')].filter(terlihat).find(d => re.test(d.textContent));
+            await langkah('Pendetailan: buka dialog Pendetailan COA', async () => {
+                if (dialogDengan(/Pendetailan COA/i)) return 'sudah terbuka (dipakai)';
                 await tekanTombol('Pendetailan');
-                const d = await sampai(() => [...document.querySelectorAll('.ui-dialog')].filter(terlihat).find(x => /Cari Detail COA/i.test(x.textContent)), 6000);
-                if (!d) throw new Error('Popup Cari Detail COA tidak muncul.');
-                await tunggu(1200);
-                const baris = barisTabel(d);
-                catat('  ' + baris.length + ' baris detail COA di halaman ini:');
-                baris.slice(0, 12).forEach(b => catat('   - ' + b.join(' | ')));
+                const d = await sampai(() => dialogDengan(/Pendetailan COA/i), 6000);
+                if (!d) throw new Error('Dialog Pendetailan COA tidak muncul.'); return 'dialog terbuka';
+            });
+            await langkah('Detail COA: pilih baris' + (job.itemUraian ? ' (kata kunci: ' + job.itemUraian + ')' : ''), async () => {
+                const dp = dialogDengan(/Pendetailan COA/i);
+                const kode = temukan(/^Kode COA/i, 'teks', dp);
+                if (kode && kode.inp.value.trim()) return 'Kode COA sudah terisi (dilewati): ' + bersih(kode.inp.value, 70);
+                let cari = dialogDengan(/Cari Detail COA/i);
+                if (!cari) {
+                    const tb = [...dp.querySelectorAll('button')].filter(terlihat).find(b => /^\.{2,}$/.test(bersih(b.textContent, 10)));
+                    if (!tb) throw new Error('Tombol "..." di sebelah Kode COA tidak ditemukan.');
+                    klik(tb);
+                    cari = await sampai(() => dialogDengan(/Cari Detail COA/i), 6000);
+                    if (!cari) throw new Error('Popup Cari Detail COA tidak muncul.');
+                    await tunggu(1200);
+                }
+                const sorot = [...cari.querySelectorAll('tbody tr')].filter(terlihat).find(t => /highlight|selected/i.test(t.className));
+                if (sorot) { catat('  memakai baris yang sudah Anda pilih'); await tekanTombol('Ok', cari); await tunggu(1000); return 'dipilih (dari sorotan Anda)'; }
+                if (job.itemUraian) {
+                    const kotak = [...cari.querySelectorAll('input')].filter(terlihat).find(i => /kategori/i.test(i.placeholder || ''));
+                    if (kotak) { isiNilai(kotak, job.itemUraian); await tunggu(200); const bc = tombolCari('Cari', cari); if (bc) { klik(bc); await tunggu(1500); } }
+                }
+                const trs = [...cari.querySelectorAll('tbody tr')].filter(terlihat).map(tr => ({ tr, c: [...tr.cells].map(td => bersih(td.textContent, 90)) })).filter(o => o.c.join('').length > 0 && !/data kosong/i.test(o.c.join(' ')));
+                catat('  ' + trs.length + ' baris di halaman ini:'); trs.slice(0, 12).forEach(o => catat('   - ' + o.c.join(' | ')));
                 const kata = String(job.itemUraian || '').toLowerCase().split(/\s+/).filter(w => w.length > 3);
-                const cocok = baris.filter(b => { const t = b.join(' ').toLowerCase(); return (!kata.length || kata.every(w => t.includes(w))) && (!job.itemPagu || b.some(c => c.replace(/\D/g, '') === String(job.itemPagu))); });
-                return cocok.length === 1 ? 'COCOK TUNGGAL: ' + cocok[0].join(' | ') : (cocok.length ? cocok.length + ' baris cocok (ragu, perlu dipilih manual)' : 'tidak ada baris yang cocok dengan petunjuk');
+                const calon = trs.filter(o => { const t = o.c.join(' ').toLowerCase(); return (!kata.length || kata.every(w => t.includes(w))) && (!job.itemPagu || o.c.some(c => c.replace(/\D/g, '') === String(job.itemPagu))); });
+                if (calon.length !== 1) throw new Error(calon.length ? calon.length + ' baris cocok: RAGU. Pilih sendiri barisnya di popup (sorot), lalu Jalankan lagi.' : 'Tidak ada baris yang cocok dengan petunjuk. Pilih sendiri barisnya di popup (sorot), lalu Jalankan lagi.');
+                catat('  dipilih: ' + calon[0].c.join(' | '));
+                klik(calon[0].tr.cells[0]); await tunggu(300);
+                await tekanTombol('Ok', cari); await tunggu(1000);
+                return 'dipilih';
+            });
+            await langkah('Nilai = ' + job.jumlah, async () => {
+                const dp = dialogDengan(/Pendetailan COA/i); if (!dp) throw new Error('Dialog Pendetailan COA tidak terbuka.');
+                const f = await sampai(() => temukan(/^Nilai$/i, 'teks', dp), 4000);
+                if (!f) throw new Error('Isian Nilai tidak ditemukan.');
+                if (f.inp.disabled || f.inp.readOnly) throw new Error('Isian Nilai terkunci (detail COA belum terpilih?).');
+                isiNilai(f.inp, String(job.jumlah)); await tunggu(400);
+                if (f.inp.value.replace(/\D/g, '') !== String(job.jumlah).replace(/\D/g, '')) throw new Error('Nilai tidak diterima (berisi: ' + f.inp.value + ').');
+                const sisa = temukan(/Sisa Pagu/i, 'teks', dp);
+                return f.inp.value + (sisa ? ' | Sisa Pagu: ' + sisa.inp.value : '');
             });
             catat('\n■ Selesai tanpa Simpan (' + Math.round((Date.now() - mulai) / 1000) + ' dtk). Periksa SAKTI, lalu Batal untuk membuang isian uji.');
         } catch (e) { catat('\n■ BERHENTI: ' + e.message); }
