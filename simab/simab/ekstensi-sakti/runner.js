@@ -267,10 +267,14 @@
                 // Uraian form rekam = satu-satunya textarea di atas judul "Cari Perintah Bayar" (lebih andal daripada label berdasar posisi)
                 const h = kumpulTeks(document).find(c => /^Cari Perintah Bayar$/i.test(c.t)), batas = h ? h.y1 : Infinity;
                 const tas = [...document.querySelectorAll('textarea')].filter(x => terlihat(x) && !x.closest('.ui-dialog') && x.getBoundingClientRect().top < batas - 2);
-                let f = tas.length === 1 ? { inp: tas[0], label: 'Uraian' } : null;
+                const teksH = kumpulTeks(document), bisa = x => !x.disabled && !x.readOnly;
+                let f = null;
+                const urai = tas.find(x => /^Uraian/i.test(bersih(labelGeo(x, teksH) || '', 30)));
+                if (urai) f = { inp: urai, label: 'Uraian' };
+                else if (tas.filter(bisa).length === 1) f = { inp: tas.filter(bisa)[0], label: 'Uraian' };
                 if (!f) f = await sampai(() => temukan(/^Uraian$/i, 'teks', document), 3000);
                 if (!f) throw new Error('Isian Uraian di form rekam tidak ditemukan (textarea terlihat: ' + tas.length + ').');
-                if (f.inp.disabled || f.inp.readOnly) throw new Error('Isian Uraian terkunci.');
+                if (f.inp.disabled || f.inp.readOnly) throw new Error('Isian Uraian terkunci. Textarea terlihat: ' + tas.map(x => bersih(labelGeo(x, teksH) || '?', 20) + (bisa(x) ? '' : '[terkunci]') + '="' + bersih(x.value, 20) + '"').join(' | '));
                 isiNilai(f.inp, job.uraian); await tunggu(400);
                 if (bersih(f.inp.value, 400) !== bersih(job.uraian, 400)) throw new Error('Uraian tidak diterima utuh (berisi: ' + bersih(f.inp.value, 80) + ').');
                 return 'terisi';
