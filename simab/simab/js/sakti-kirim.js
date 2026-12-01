@@ -27,6 +27,7 @@
     const hariIni = () => new Date().toISOString().slice(0, 10);
 
     // Nama item dinormalkan. HARUS sama dengan nm di ekstensi-sakti/pilih.js.
+    const NPWP_DEFAULT = '010000000903000';   // NPWP bawaan SAKTI untuk rekanan tanpa NPWP
     const nmItem = s => String(s || '').toLowerCase().replace(/^\s*\d+\s*[-.]\s*/, '').replace(/\(\s*pagu dana[^)]*\)/g, '').replace(/[^a-z0-9]+/g, '');
     const urutKode = k => parseInt(String(k).split('.').pop(), 10) || 0;
 
@@ -141,11 +142,37 @@
                 x.querySelector('[data-a=resume]').onclick = () => { jalan('Melanjutkan di SAKTI...'); armBatas(); kirimPerintah('lanjut-sakti', reqId); };
                 x.querySelector('[data-a=batal]').onclick = () => { k.tutup(); akhiri({ status: 'batal' }); };
             };
+            // Supplier belum terdaftar di SAKTI: minta data, lalu ekstensi mendaftarkannya (Bendahara > Referensi > Referensi Wajib Pajak) dan merekam SPBy dari awal.
+            const butuhWP = (m) => {
+                const nama0 = String(m.nama || job.namaWP || '').trim();
+                const inp = (kunci, label, nilai, ket) => `<label style="display:block;margin-top:8px;font-size:12px;color:#475569">${label}</label><input data-f="${kunci}" value="${esc(nilai)}" ${ket ? `placeholder="${esc(ket)}"` : ''} style="width:100%;box-sizing:border-box;padding:6px 8px;border:1px solid #cbd5e1;border-radius:6px;font-size:13px">`;
+                const x = k.isi(`<div style="font-weight:600;color:#b45309;margin-bottom:6px">Supplier belum ada di SAKTI</div>
+                    <div style="color:#334155;font-size:13px">"${esc(nama0)}" belum terdaftar di Referensi Wajib Pajak / Wajib Bayar. Isi data berikut, lalu SiMAB mendaftarkannya di SAKTI dan merekam ulang perintah bayar.</div>
+                    ${inp('nama', 'Nama rekanan / supplier', nama0)}
+                    ${inp('npwp', 'NPWP (kosongkan bila tidak punya: dipakai ' + NPWP_DEFAULT + ')', '', NPWP_DEFAULT)}
+                    ${inp('rekening', 'Nomor rekening (bila ada)', '', 'opsional')}
+                    ${inp('alamat', 'Alamat (bila ada)', 'Denpasar')}
+                    <div style="display:flex;gap:8px">${['provinsi:Provinsi:Bali', 'kabupaten:Kabupaten / Kota:Denpasar'].map(t => { const [a, b, c] = t.split(':'); return `<div style="flex:1">${inp(a, b, c)}</div>`; }).join('')}</div>
+                    <div style="margin-top:10px">${tbl('daftar', 'Daftarkan di SAKTI dan lanjutkan')}${tbl('sendiri', 'Pilih sendiri di SAKTI')}${tbl('batal', 'Batalkan')}</div>`);
+                const f = (a) => x.querySelector('[data-f=' + a + ']').value.trim();
+                x.querySelector('[data-a=batal]').onclick = () => { k.tutup(); akhiri({ status: 'batal' }); };
+                x.querySelector('[data-a=sendiri]').onclick = () => ragu('Pilih atau rekam sendiri Wajib Pajak "' + nama0 + '" di SAKTI.');
+                x.querySelector('[data-a=daftar]').onclick = () => {
+                    const npwp = f('npwp').replace(/\D/g, '');
+                    if (f('npwp') && npwp.length !== 15 && npwp.length !== 16) { alert('NPWP harus 15 atau 16 digit. Kosongkan bila tidak ada.'); return; }
+                    if (!f('nama') || !f('provinsi') || !f('kabupaten')) { alert('Nama, provinsi, dan kabupaten/kota wajib diisi.'); return; }
+                    job.buatWP = { nama: f('nama'), npwp: npwp || NPWP_DEFAULT, rekening: f('rekening').replace(/\s+/g, ''), alamat: f('alamat'), provinsi: f('provinsi'), kabupaten: f('kabupaten') };
+                    job.namaWP = job.buatWP.nama;
+                    jalan('Mendaftarkan "' + job.namaWP + '" di SAKTI...'); armBatas();
+                    kirimPerintah('kirim-sakti', reqId, job);
+                };
+            };
             const armBatas = () => { clearTimeout(batas); batas = setTimeout(() => galat('Tidak ada jawaban dari SAKTI dalam 4 menit. Periksa tab SAKTI.'), 240000); };
             dengar[reqId] = async (m) => {
                 if (m.simab === 'sakti-ack') { if (!m.ok) galat(m.pesan || 'Ekstensi tidak merespons. Pastikan ekstensi aktif dan tab SAKTI sudah di-refresh.'); return; }
                 armBatas();
                 if (m.status === 'jalan') jalan(m.pesan || 'Memproses...');
+                else if (m.status === 'butuh-wp') { clearTimeout(batas); butuhWP(m); }
                 else if (m.status === 'ragu') { clearTimeout(batas); ragu(m.pesan || 'Perlu memilih detail.'); }
                 else if (m.status === 'galat') { clearTimeout(batas); galat(m.pesan || 'Terjadi kesalahan.', m.log); }
                 else if (m.status === 'sukses') {

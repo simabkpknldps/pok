@@ -12,3 +12,6 @@ Bila alamat SiMAB bukan `*.github.io`, ubah `matches` kedua di `manifest.json`.
 
 ## Satu SPBy, beberapa detail (v0.6)
 Job dari SiMAB boleh berisi `details` (daftar detail pada satu akun). Runner mengisi detail pertama seperti biasa, lalu untuk tiap detail berikutnya menekan Tambah di dialog Pendetailan, memilih baris di popup Cari Detail COA, mengisi Nilai, dan Simpan detail; terakhir Keluar, Simpan akun, Simpan form utama. Pemilihan baris (`pilih.js`) mencocokkan nama detail POK (dinormalkan) dengan kolom Item popup; nama kembar dibedakan dengan urutan kode item. Bila ragu, proses berhenti dan bisa dilanjutkan (resume) dari detail yang tertunda.
+
+## Rekanan baru (v0.7)
+Bila pencarian Wajib Pajak pada form Perintah Bayar tidak menemukan nama penyedia, runner melapor `butuh-wp`. SiMAB meminta data (NPWP, rekening, alamat, provinsi, kabupaten) lalu mengirim ulang job dengan `buatWP`. Runner membuka Bendahara > Referensi > Referensi Wajib Pajak / Wajib Bayar, menekan Rekam, memilih Rekanan / Supplier, mengisi isian, Simpan, kembali ke Mencatat Perintah Bayar, dan merekam ulang dari awal (nama dicari lagi). Bila Wajib Pajak masih tidak ditemukan sesudah didaftarkan, proses berhenti (tidak berulang).
