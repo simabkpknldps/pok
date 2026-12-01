@@ -77,3 +77,11 @@ html[data-tema="teal"] ::-webkit-scrollbar-thumb, html[data-tema="senja"] ::-web
 .tema-kartu .tema-sw b { position: absolute; left: 8px; top: 8px; width: 28px; height: 8px; border-radius: 4px; }
 .tema-kartu span { display: block; font-size: 12.5px; font-weight: 600; color: #1D1D1F; margin-top: 7px; padding: 0 3px; }
 .tema-kartu small { display: block; font-size: 11px; color: #86868B; padding: 0 3px 2px; }
+
+/* Kotak melayang (dropdown notifikasi, menu, popup) harus solid agar isi di belakangnya tidak tembus */
+html[data-tema="teal"] #notif-dropdown, html[data-tema="senja"] #notif-dropdown, html[data-tema="samudra"] #notif-dropdown,
+html[data-tema="teal"] .ios-panel.absolute, html[data-tema="senja"] .ios-panel.absolute, html[data-tema="samudra"] .ios-panel.absolute,
+html[data-tema="teal"] .ios-panel.fixed, html[data-tema="senja"] .ios-panel.fixed, html[data-tema="samudra"] .ios-panel.fixed {
+    background: #fff !important; border-color: rgba(0,0,0,0.08) !important;
+    -webkit-backdrop-filter: none !important; backdrop-filter: none !important;
+}
