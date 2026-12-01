@@ -5,6 +5,7 @@
         { id: 'senja', nama: 'Senja', ket: 'Kaca, ungu & jingga lembut', bg: 'linear-gradient(165deg,#C9B2F0,#F7DDE7 60%,#FDEBDD)', aksen: '#7A4FD8' },
         { id: 'samudra', nama: 'Samudra', ket: 'Kaca, biru laut', bg: 'linear-gradient(165deg,#8DB8F2,#DCE8FA 60%,#EFF5FC)', aksen: '#1F6FEB' },
         { id: 'pixel', nama: 'Pixel', ket: 'Retro 8-bit, sudut kotak', bg: 'linear-gradient(45deg,#8FD3F4 50%,#B5E4F8 50%) 0 0/12px 12px', aksen: '#2F5BD9' },
+        { id: 'win95', nama: 'Windows 95', ket: 'Desktop teal, jendela abu-abu', bg: 'linear-gradient(#000080 0 14px,#C0C0C0 14px)', aksen: '#000080' },
         { id: 'ios', nama: 'iOS Terang', ket: 'Tampilan klasik SiMAB', bg: 'linear-gradient(165deg,#E5E5EA,#EEEEF0)', aksen: '#0071E3' }
     ];
     var KUNCI = 'simab_tema', BAWAAN = 'teal';
