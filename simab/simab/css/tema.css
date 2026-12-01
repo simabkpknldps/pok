@@ -20,7 +20,7 @@ header.h-16 { background: var(--header-bg) !important; }
 html[data-tema="teal"], html[data-tema="senja"], html[data-tema="samudra"] {
     --panel-bg: rgba(255,255,255,0.64);
     --panel-border: rgba(255,255,255,0.75);
-    --panel-blur: blur(18px) saturate(1.4);
+    --panel-blur: none; /* blur pada kartu membuat menu position:fixed di dalamnya salah posisi */
     --header-bg: rgba(255,255,255,0.45);
     --sidebar-bg: rgba(255,255,255,0.5);
     --divider: rgba(20,40,50,0.09);
@@ -199,8 +199,6 @@ html[data-tema="win95"] .sidebar-nav-btn.is-active { background: #000080; color:
 html[data-tema="win95"] .ios-badge { border: 1px solid #000000; }
 html[data-tema="win95"] #app .ios-panel table thead th { background: #C0C0C0 !important; box-shadow: var(--w95-raised); border: 0 !important; color: #000000 !important; }
 html[data-tema="win95"] #app .ios-panel table tbody td { border-color: #C0C0C0 !important; }
-html[data-tema="win95"] #app .ios-panel table tbody tr:hover { background-color: #000080; color: #FFFFFF; }
-html[data-tema="win95"] #app .ios-panel table tbody tr:hover * { color: #FFFFFF !important; }
 html[data-tema="win95"] ::-webkit-scrollbar { width: 16px; height: 16px; }
 html[data-tema="win95"] ::-webkit-scrollbar-track { background: #DFDFDF; }
 html[data-tema="win95"] ::-webkit-scrollbar-thumb { background: #C0C0C0; border: 1px solid #000000; box-shadow: var(--w95-raised); }
@@ -213,3 +211,11 @@ html[data-tema="win95"] .tema-kartu.is-terpilih { background: #DFDFDF; box-shado
 html[data-tema="win95"] [aria-label="Dashboard Pimpinan"] { background: #008080 !important; }
 html[data-tema="win95"] [aria-label="Dashboard Pimpinan"] [style*="background:#fff"] { background: #C0C0C0 !important; border: 1px solid #000000 !important; box-shadow: var(--w95-raised); }
 html[data-tema="win95"] [aria-label="Dashboard Pimpinan"] [style*="background:#0071e3"] { background: #C0C0C0 !important; color: #000000 !important; border: 1px solid #000000 !important; box-shadow: var(--w95-raised); }
+
+/* Menu aksi titik tiga (.kg-menu) per tema */
+html[data-tema="win95"] .kg-menu { background: #C0C0C0 !important; border: 1px solid #000000 !important; box-shadow: var(--w95-raised), 3px 3px 0 rgba(0,0,0,0.45) !important; padding: 3px !important; }
+html[data-tema="win95"] .kg-menu .kg-mi { color: #000000; }
+html[data-tema="win95"] .kg-menu .kg-mi:hover { background: #000080 !important; color: #FFFFFF !important; }
+html[data-tema="win95"] .kg-menu .kg-mi:hover i { color: #FFFFFF !important; }
+html[data-tema="pixel"] .kg-menu { background: #FFFDF5 !important; border: 3px solid #1A1C2C !important; box-shadow: 4px 4px 0 #1A1C2C !important; }
+html[data-tema="pixel"] .kg-menu .kg-mi:hover { background: #FFE9A8 !important; }
