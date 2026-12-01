@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "SiMAB - Deteksi Sesi SAKTI",
-  "version": "0.7.1",
+  "version": "0.7.2",
   "description": "Memberi tahu SiMAB bila tab SAKTI (sakti.kemenkeu.go.id) sedang terbuka dan sudah login. Tidak membaca atau menyimpan kata sandi.",
   "permissions": [
     "storage",

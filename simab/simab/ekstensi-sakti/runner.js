@@ -427,14 +427,16 @@
     // Klik menu berurutan; tiap tingkat dicari di bawah tingkat sebelumnya (nama menu seperti "Referensi" bisa muncul lebih dari sekali).
     async function bukaMenu(urutan) {
         let atas = -Infinity;
-        for (const nama of urutan) {
-            const el = await sampai(() => {
-                const c = [...document.querySelectorAll('a, span')].filter(terlihat).filter(x => nama.test(bersih(x.textContent, 80)) && !x.closest('.ui-dialog'))
-                    .map(x => ({ x, y: x.getBoundingClientRect().top })).filter(o => o.y >= atas - 4).sort((p, q) => p.y - q.y)[0];
-                return c ? c.x : null;
-            }, 4000);
+        const cari = (nama, dari) => [...document.querySelectorAll('a, span')].filter(terlihat).filter(x => nama.test(bersih(x.textContent, 80)) && !x.closest('.ui-dialog'))
+            .map(x => ({ x, y: x.getBoundingClientRect().top })).filter(o => o.y >= dari - 4).sort((p, q) => p.y - q.y)[0];
+        for (let i = 0; i < urutan.length; i++) {
+            const nama = urutan[i];
+            const el = await sampai(() => { const c = cari(nama, atas); return c ? c.x : null; }, 4000);
             if (!el) throw new Error('Menu "' + String(nama).replace(/^\/\^?|\$?\/[a-z]*$/g, '') + '" tidak ditemukan di sidebar SAKTI.');
-            atas = el.getBoundingClientRect().top; klik(el); await tunggu(900);
+            const y = el.getBoundingClientRect().top;
+            // Tingkat yang anaknya sudah terlihat (menu sudah terbuka) tidak diklik lagi, agar tidak menutup.
+            if (i < urutan.length - 1 && cari(urutan[i + 1], y)) { atas = y; continue; }
+            atas = y; klik(el); await tunggu(900);
         }
     }
     function daftarIsian(root) {
