@@ -480,10 +480,16 @@
             await langkah('Pilih jenis: Rekanan / Supplier', async () => {
                 const rb = await sampai(() => [...document.querySelectorAll('p-radiobutton')].filter(terlihat).find(p => /rekanan|supplier/i.test(bersih(p.textContent, 60) + ' ' + ((p.querySelector('label') || {}).textContent || ''))), 5000);
                 if (!rb) throw new Error('Pilihan radio Rekanan/Supplier tidak ditemukan (radio terlihat: ' + [...document.querySelectorAll('p-radiobutton')].filter(terlihat).map(p => bersih(p.textContent, 25)).join(' | ') + ').');
-                const i = rb.querySelector('input'); if (i && i.checked) return 'sudah terpilih';
-                klik(rb.querySelector('.ui-radiobutton-box') || rb.querySelector('label') || rb); await tunggu(500);
-                if (i && !i.checked) throw new Error('Radio Rekanan/Supplier tidak terpilih.');
-                return 'terpilih';
+                const i = rb.querySelector('input'), kotak = rb.querySelector('.ui-radiobutton-box');
+                const terpilih = () => !!((i && i.checked) || (kotak && /ui-state-active/.test(kotak.className)) || /ui-radiobutton-checked|p-radiobutton-checked/.test(rb.innerHTML));
+                if (terpilih()) return 'sudah terpilih';
+                const lbl = [...(rb.parentElement ? rb.parentElement.querySelectorAll('label') : [])].find(l => /rekanan|supplier/i.test(l.textContent));
+                const percobaan = [kotak, rb.querySelector('label'), lbl, i, rb].filter(Boolean);
+                for (const t of percobaan) {
+                    if (t === i) { try { i.click(); } catch (e) { } } else klik(t);
+                    await tunggu(500); if (terpilih()) return 'terpilih';
+                }
+                throw new Error('Radio Rekanan/Supplier tidak terpilih setelah ' + percobaan.length + ' percobaan klik. HTML: ' + rb.outerHTML.slice(0, 300));
             });
             await tunggu(600);
             const root = () => akar();
