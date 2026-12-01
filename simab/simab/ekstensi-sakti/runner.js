@@ -255,6 +255,7 @@
                     const n = norm(job.namaWP), persis = trs.filter(o => norm(o.c[2]) === n);
                     calon = persis.length ? persis : trs.filter(o => norm(o.c[2]).includes(n));
                 }
+                if (!calon.length && !job.npwp) throw new Error('WP_TIDAK_ADA: Wajib Pajak "' + job.namaWP + '" belum terdaftar di SAKTI.');
                 if (calon.length !== 1) throw new Error(calon.length ? calon.length + ' Wajib Pajak masih cocok. Isi nama selengkapnya atau NPWP persis di panel uji, lalu jalankan ulang.' : 'Tidak ada Wajib Pajak yang cocok persis. Periksa nama/NPWP di panel uji.');
                 catat('  dipilih: ' + calon[0].c.slice(0, 3).join(' | '));
                 klik(calon[0].tr.cells[0]); await tunggu(300);
@@ -421,12 +422,103 @@
         return log.join('\n');
     }
 
+
+    // ===== Daftarkan rekanan/supplier baru: Bendahara > Referensi > Referensi Wajib Pajak / Wajib Bayar =====
+    // Klik menu berurutan; tiap tingkat dicari di bawah tingkat sebelumnya (nama menu seperti "Referensi" bisa muncul lebih dari sekali).
+    async function bukaMenu(urutan) {
+        let atas = -Infinity;
+        for (const nama of urutan) {
+            const el = await sampai(() => {
+                const c = [...document.querySelectorAll('a, span')].filter(terlihat).filter(x => nama.test(bersih(x.textContent, 80)) && !x.closest('.ui-dialog'))
+                    .map(x => ({ x, y: x.getBoundingClientRect().top })).filter(o => o.y >= atas - 4).sort((p, q) => p.y - q.y)[0];
+                return c ? c.x : null;
+            }, 4000);
+            if (!el) throw new Error('Menu "' + String(nama).replace(/^\/\^?|\$?\/[a-z]*$/g, '') + '" tidak ditemukan di sidebar SAKTI.');
+            atas = el.getBoundingClientRect().top; klik(el); await tunggu(900);
+        }
+    }
+    function daftarIsian(root) {
+        const teks = kumpulTeks(root);
+        return [...root.querySelectorAll('input, textarea, p-dropdown')].filter(terlihat).map(e => { const i = e.matches('p-dropdown') ? (e.querySelector('input') || e) : e; return (labelGeo(i, teks) || '?') + (komponenEl(i) ? '[' + komponenEl(i).tagName.toLowerCase().replace('p-', '') + ']' : ''); }).slice(0, 20).join(', ');
+    }
+    const escRe = t => String(t).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    async function buatWajibPajak(job) {
+        log = []; akhir = { ok: false, pesan: 'belum selesai' };
+        const w = job.buatWP || {};
+        const langkah = async (nama, fn) => { catat('▶ ' + nama); try { const r = await fn(); catat('  ✓ ' + (r || 'ok')); return r; } catch (e) { catat('  ✗ ' + e.message); throw e; } };
+        try {
+            catat('Versi ekstensi: ' + chrome.runtime.getManifest().version + ' | daftarkan WP: "' + w.nama + '" | NPWP ' + w.npwp + ' | ' + (w.alamat || '-') + ', ' + (w.kabupaten || '-') + ', ' + (w.provinsi || '-'));
+            await langkah('Buka menu Bendahara > Referensi > Referensi Wajib Pajak / Wajib Bayar', async () => {
+                await bukaMenu([/^Bendahara$/i, /^Referensi$/i, /^Referensi\s+Wajib\s+Pajak/i]);
+                const b = await sampai(() => tombolCari('Rekam', document), 8000);
+                if (!b) throw new Error('Halaman Referensi Wajib Pajak tidak terbuka (tombol Rekam tidak muncul).');
+                return 'halaman terbuka';
+            });
+            await langkah('Klik Rekam', async () => {
+                const b = tombolCari('Rekam', document); if (!b) throw new Error('Tombol Rekam tidak ada.');
+                if (!b.disabled) { klik(b); await tunggu(1200); }
+                return b.disabled ? 'sudah mode rekam' : 'ditekan';
+            });
+            await langkah('Pilih jenis: Rekanan / Supplier', async () => {
+                const rb = await sampai(() => [...document.querySelectorAll('p-radiobutton')].filter(terlihat).find(p => /rekanan|supplier/i.test(bersih(p.textContent, 60) + ' ' + ((p.querySelector('label') || {}).textContent || ''))), 5000);
+                if (!rb) throw new Error('Pilihan radio Rekanan/Supplier tidak ditemukan (radio terlihat: ' + [...document.querySelectorAll('p-radiobutton')].filter(terlihat).map(p => bersih(p.textContent, 25)).join(' | ') + ').');
+                const i = rb.querySelector('input'); if (i && i.checked) return 'sudah terpilih';
+                klik(rb.querySelector('.ui-radiobutton-box') || rb.querySelector('label') || rb); await tunggu(500);
+                if (i && !i.checked) throw new Error('Radio Rekanan/Supplier tidak terpilih.');
+                return 'terpilih';
+            });
+            await tunggu(600);
+            const root = () => akar();
+            catat('  isian terdeteksi: ' + daftarIsian(root()));
+            const isi = async (nama, re, nilai, wajib) => {
+                if (!nilai && !wajib) return;
+                const f = await sampai(() => temukan(re, 'teks', root()), 3000);
+                if (!f) { if (wajib) throw new Error('Isian ' + nama + ' tidak ditemukan. Isian terdeteksi: ' + daftarIsian(root())); catat('  (isian ' + nama + ' tidak ada, dilewati)'); return; }
+                if (f.inp.disabled || f.inp.readOnly) { if (wajib) throw new Error('Isian ' + nama + ' terkunci.'); catat('  (isian ' + nama + ' terkunci, dilewati)'); return; }
+                isiNilai(f.inp, String(nilai)); await tunggu(400);
+                const sama = bersih(f.inp.value, 200) === bersih(String(nilai), 200) || (/\d/.test(nilai) && f.inp.value.replace(/\D/g, '') === String(nilai).replace(/\D/g, ''));
+                if (!sama) throw new Error('Isian ' + nama + ' tidak menerima nilai (berisi: ' + f.inp.value + ').');
+                catat('  ' + nama + ' = ' + bersih(f.inp.value, 60));
+            };
+            await langkah('Isi nama dan NPWP', async () => { await isi('Nama', /^Nama/i, w.nama, true); await isi('NPWP', /^NPWP/i, w.npwp, true); return 'terisi'; });
+            await langkah('Isi nomor rekening dan alamat (bila ada)', async () => { await isi('Nomor rekening', /Rekening/i, w.rekening, false); await isi('Alamat', /^Alamat/i, w.alamat, false); return 'selesai'; });
+            await langkah('Provinsi = ' + w.provinsi, async () => { const r = await pilihDropdown(/Provinsi/i, new RegExp(escRe(w.provinsi), 'i'), root()); await tunggu(1200); return r; });
+            await langkah('Kabupaten/Kota = ' + w.kabupaten, async () => pilihDropdown(/Kabupaten|Kota/i, new RegExp(escRe(w.kabupaten), 'i'), root()));
+            await langkah('Simpan Wajib Pajak', async () => {
+                const sb = [...root().querySelectorAll('button')].filter(terlihat).filter(b => /^\s*Simpan\s*$/i.test(b.textContent) && !b.disabled).pop();
+                if (!sb) throw new Error('Tombol Simpan di form Wajib Pajak tidak ditemukan/nonaktif. Isian terdeteksi: ' + daftarIsian(root()));
+                klik(sb);
+                let ok = false;
+                for (let i = 0; i < 12 && !ok; i++) {
+                    await tunggu(700);
+                    const dlg = [...document.querySelectorAll('.ui-dialog')].filter(terlihat), top = dlg[dlg.length - 1];
+                    const ya = top && [...top.querySelectorAll('button')].filter(terlihat).find(x => /^\s*(ya|yes|ok|oke|lanjut|simpan)\s*$/i.test(x.textContent) && !x.disabled);
+                    if (ya && /simpan|yakin|konfirmasi|berhasil/i.test(top.textContent) && !/Rekanan|Supplier/i.test(top.textContent.slice(0, 40))) { catat('  konfirmasi: "' + bersih(top.textContent, 100) + '" -> klik ' + bersih(ya.textContent, 15)); klik(ya); await tunggu(1200); continue; }
+                    const msg = [...document.querySelectorAll('.ui-growl-message, .ui-toast-message, .ui-messages, .ui-message, [class*="toast"]')].filter(terlihat).map(x => bersih(x.textContent, 140)).filter(Boolean);
+                    if (msg.length) catat('  pesan SAKTI: ' + msg.join(' | '));
+                    if (msg.some(m => /gagal|tidak valid|sudah ada|sudah terdaftar|wajib diisi|salah/i.test(m))) throw new Error('SAKTI menolak: ' + msg.join(' | '));
+                    if (msg.some(m => /berhasil|tersimpan|sukses/i.test(m))) ok = true;
+                    const sbSekarang = [...root().querySelectorAll('button')].filter(terlihat).find(b => /^\s*Simpan\s*$/i.test(b.textContent));
+                    if (!sbSekarang || sbSekarang.disabled) ok = true;
+                }
+                if (!ok) throw new Error('Tidak ada tanda Wajib Pajak tersimpan. Periksa layar SAKTI.');
+                return 'tersimpan';
+            });
+            akhir = { ok: true, pesan: 'Wajib Pajak terdaftar' };
+        } catch (e) { akhir = { ok: false, pesan: e.message }; catat('\n■ BERHENTI: ' + e.message); }
+        return log.join('\n');
+    }
+
     // ===== Mode penuh: dipicu dari SiMAB (tanpa panel) =====
     async function pastikanHalaman() {
         const ada = () => /Mencatat Perintah Bayar/i.test(document.title) || document.body.innerText.includes('Detail Perintah Bayar');
         if (ada()) return true;
-        for (const nama of [/^Pembayaran$/i, /^RUH Pembayaran$/i, /^Mencatat Perintah Bayar$/i]) {
-            const el = [...document.querySelectorAll('a, span')].filter(terlihat).find(x => nama.test(bersih(x.textContent, 60)));
+        const urutan = [/^Pembayaran$/i, /^RUH Pembayaran$/i, /^Mencatat Perintah Bayar$/i];
+        const cari = (nama) => [...document.querySelectorAll('a, span')].filter(terlihat).find(x => nama.test(bersih(x.textContent, 60)) && !x.closest('.ui-dialog'));
+        let mulai = 0;
+        for (let i = urutan.length - 1; i >= 0; i--) if (cari(urutan[i])) { mulai = i; break; }     // grup yang sudah terbuka tidak diklik lagi (klik = menutup)
+        for (let i = mulai; i < urutan.length; i++) {
+            const el = cari(urutan[i]);
             if (!el) break; klik(el); await tunggu(900);
         }
         return !!(await sampai(ada, 6000));
@@ -438,13 +530,19 @@
         if (self.__skSibuk) { lapor({ status: 'galat', pesan: 'Masih ada proses SAKTI yang berjalan.' }); return; }
         self.__skSibuk = true;
         try {
+            if (job.buatWP && !job.__wpDibuat) {      // supplier belum ada di SAKTI: daftarkan dulu, lalu rekam SPBy dari awal
+                lapor({ status: 'jalan', pesan: 'Mendaftarkan "' + job.buatWP.nama + '" di Referensi Wajib Pajak SAKTI...' });
+                const lw = await buatWajibPajak(job);
+                if (!akhir.ok) { lapor({ status: 'galat', pesan: 'Gagal mendaftarkan Wajib Pajak: ' + akhir.pesan, log: lw }); return; }
+                job.__wpDibuat = true; job.namaWP = job.buatWP.nama; job.npwp = '';
+            }
             lapor({ status: 'jalan', pesan: 'Membuka form Mencatat Perintah Bayar...' });
             if (!(await pastikanHalaman())) { lapor({ status: 'galat', pesan: 'Buka dulu menu Pembayaran > RUH Pembayaran > Mencatat Perintah Bayar di tab SAKTI.' }); return; }
             job.__lapor = (t) => lapor({ status: 'jalan', pesan: t });
             if (!job.__prog) {      // tahap isi form belum selesai (atau belum pernah jalan); bila sudah, lanjut dari detail yang tertunda
                 lapor({ status: 'jalan', pesan: 'Mengisi form SAKTI...' });
                 const l1 = await jalankan(job);
-                if (!akhir.ok) { lapor({ status: RAGU.test(akhir.pesan) ? 'ragu' : 'galat', pesan: akhir.pesan, log: l1 }); return; }
+                if (!akhir.ok) { lapor({ status: /^WP_TIDAK_ADA/.test(akhir.pesan) && !job.__wpDibuat ? 'butuh-wp' : RAGU.test(akhir.pesan) ? 'ragu' : 'galat', pesan: akhir.pesan.replace(/^WP_TIDAK_ADA:\s*/, ''), nama: job.namaWP, log: l1 }); return; }
             }
             lapor({ status: 'jalan', pesan: 'Menyimpan detail dan perintah bayar...' });
             const l2 = await lanjutkan(job);
@@ -489,5 +587,5 @@
     tb.textContent = 'SiMAB: uji isi form'; tb.style.cssText = 'position:fixed;left:8px;bottom:36px;z-index:2147483000;padding:5px 10px;font:11px sans-serif;background:#16a34a;color:#fff;border:0;border-radius:8px;opacity:.9;cursor:pointer';
     tb.onclick = panel;
     if (document.body) document.body.appendChild(tb);
-    self.__skRunner = { jalankan, lanjutkan };
+    self.__skRunner = { jalankan, lanjutkan, buatWajibPajak, bukaMenu, proses };
 })();
