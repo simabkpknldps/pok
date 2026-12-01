@@ -7,6 +7,8 @@
  * Perjalanan dinas (akun 524) belum didukung: disimpan seperti biasa.
  */
 (function () {
+    // Kegiatan di bawah Program CD (selebihnya Program WA Dukungan Manajemen): 4796 KES, 4798 Pengelolaan Aset (DIPA 538065 TA 2026).
+    const PROGRAM_CD = ['4796', '4798'];
     const KONF = { program: '015.09.WA', aktifitas: '4701', kro: 'EBA', lokasi: '22.51', noRegister: '00000001' };
     const ls = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (e) { } return null; };
     const nip = () => ls('nip') || '';
@@ -70,7 +72,7 @@
         });
         const total = details.reduce((a, x) => a + x.jumlah, 0), p1 = details[0];
         return {
-            tanggal: tgl, jenis: d.jenis === 'TUP' ? 'TUP' : 'UP', sumberDana: sd || 'RM', program: KONF.program, noRegister: KONF.noRegister,
+            tanggal: tgl, jenis: d.jenis === 'TUP' ? 'TUP' : 'UP', sumberDana: sd || 'RM', program: PROGRAM_CD.includes(aktif) ? '015.09.CD' : KONF.program, noRegister: KONF.noRegister,
             namaWP: String(d.pelaksana || '').trim(), npwp: '', uraian: String(d.uraian || '').replace(/^\s*\(SPBy-\d+\)\s*/i, '').trim(),
             aktifitas: aktif, kro: kroMak, lokasi: KONF.lokasi, akun, jumlah: p1.jumlah, jumlahTotal: total, details,
             itemUraian: '', itemPagu: 0, petunjukItem: p1.petunjukItem, ordinal: p1.ordinal, kembar: p1.kembar, lok: p1.lok,
