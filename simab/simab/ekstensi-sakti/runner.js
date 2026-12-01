@@ -472,10 +472,13 @@
                 return 'halaman terbuka';
             });
             await langkah('Klik Rekam', async () => {
-                if ([...document.querySelectorAll('p-radiobutton')].filter(terlihat).some(p => /rekanan|supplier/i.test(p.textContent))) return 'form sudah terbuka (pilihan Rekanan/Supplier terlihat)';
+                const radioAktif = () => [...document.querySelectorAll('p-radiobutton')].filter(terlihat).some(p => /rekanan|supplier/i.test(p.textContent) && !(p.querySelector('input') || {}).disabled);
+                if (radioAktif()) return 'form sudah dalam mode rekam (radio aktif)';
                 const b = cariRekam(); if (!b) throw new Error('Tombol Rekam tidak ada. Tombol terlihat: ' + daftarTombol(document));
-                if (!b.disabled) { klik(b); await tunggu(1200); }
-                return b.disabled ? 'sudah mode rekam' : 'ditekan "' + bersih(b.textContent, 20) + '"';
+                if (b.disabled) throw new Error('Tombol "' + bersih(b.textContent, 20) + '" nonaktif dan radio belum aktif.');
+                klik(b); await tunggu(1200);
+                if (!(await sampai(radioAktif, 4000))) throw new Error('Setelah menekan "' + bersih(b.textContent, 20) + '" radio Rekanan/Supplier masih nonaktif. Tombol terlihat: ' + daftarTombol(document));
+                return 'ditekan "' + bersih(b.textContent, 20) + '"';
             });
             await langkah('Pilih jenis: Rekanan / Supplier', async () => {
                 const rb = await sampai(() => [...document.querySelectorAll('p-radiobutton')].filter(terlihat).find(p => /rekanan|supplier/i.test(bersih(p.textContent, 60) + ' ' + ((p.querySelector('label') || {}).textContent || ''))), 5000);
