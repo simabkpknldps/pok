@@ -523,6 +523,15 @@ async function enrich(d: any, c: Ctx) {
     let best: any = null, bs = 0;
     for (const x of rekanan) { const s = score(d.penyedia, x.nama); if (s > bs) { bs = s; best = x; } }
     d.rekanan_cocok = bs >= 0.6 ? best.nama : null;
+    // Nama bacaan kuitansi sering lebih pendek ("Shopee" untuk "Shopee Online Market"): bila seluruh kata salah satu nama
+    // terkandung di nama lain dan hanya satu rekanan yang demikian, pakai nama lengkap dari Referensi.
+    if (!d.rekanan_cocok) {
+      const kata = (t: string) => norm(t).split(" ").filter(Boolean);
+      const A = kata(d.penyedia);
+      const sub = (k: string[], l: string[]) => k.length > 0 && k.join("").length >= 4 && k.every((w) => l.includes(w));
+      const calon = rekanan.filter((x) => { const B = kata(x.nama); return sub(A, B) || sub(B, A); });
+      if (calon.length === 1) d.rekanan_cocok = calon[0].nama;
+    }
   }
   const makRaw = String(d.mak_petunjuk || "").trim();
   const mak = /\d+\.[A-Za-z]/.test(makRaw) ? makRaw.replace(/[^A-Za-z0-9.]/g, "") : makRaw.replace(/\D/g, "");
