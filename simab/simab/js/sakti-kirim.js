@@ -58,6 +58,8 @@
     function buatJob(d) {
         const rin = (d.rincian && d.rincian.length) ? d.rincian : [{ mak: d.mak, jumlah: d.jumlah, petunjuk: d.petunjuk, petunjukItem: d.petunjukItem }];
         const akun = akunDari(rin[0].mak);
+        // Aktifitas dan KRO mengikuti MAK (mis. 4798.FAK.001.005.A.521219.01 -> 4798 / FAK); bila tak terbaca, pakai bawaan.
+        const mk = String(rin[0].mak || '').split('.'), aktif = /^\d{4}$/.test(mk[0]) ? mk[0] : KONF.aktifitas, kroMak = /^[A-Za-z]{3}$/.test(mk[1] || '') && /^\d{4}$/.test(mk[0]) ? mk[1].toUpperCase() : KONF.kro;
         let sd = String(d.sd || '').toUpperCase();
         if (!sd) sd = /PNBP/i.test(rin[0].mak) ? 'PNBP' : (/\bRM\b/i.test(rin[0].mak) ? 'RM' : '');
         let tgl = String(d.tglBayar || d.tglMulai || '').slice(0, 10);
@@ -70,7 +72,7 @@
         return {
             tanggal: tgl, jenis: d.jenis === 'TUP' ? 'TUP' : 'UP', sumberDana: sd || 'RM', program: KONF.program, noRegister: KONF.noRegister,
             namaWP: String(d.pelaksana || '').trim(), npwp: '', uraian: String(d.uraian || '').replace(/^\s*\(SPBy-\d+\)\s*/i, '').trim(),
-            aktifitas: KONF.aktifitas, kro: KONF.kro, lokasi: KONF.lokasi, akun, jumlah: p1.jumlah, jumlahTotal: total, details,
+            aktifitas: aktif, kro: kroMak, lokasi: KONF.lokasi, akun, jumlah: p1.jumlah, jumlahTotal: total, details,
             itemUraian: '', itemPagu: 0, petunjukItem: p1.petunjukItem, ordinal: p1.ordinal, kembar: p1.kembar, lok: p1.lok,
             interkoneksi: '', selaluCek: akun === '521115', simpanAkhir: true
         };
