@@ -58,12 +58,13 @@
     }
     function komponen(el) { const p = komponenEl(el); return p && !/^P-CHECKBOX$/i.test(p.tagName) ? p : null; }
 
-    async function pilihDropdown(labelRe, itemRe, root) {
+    async function pilihDropdown(labelRe, itemRe, root, longgar) {
         const f = await sampai(() => temukan(labelRe, 'dropdown', root), 4000);
         if (!f) throw new Error('Dropdown "' + labelRe + '" tidak ditemukan.');
         { const lab0 = f.el.querySelector('.ui-dropdown-label'); const t0 = bersih(lab0 ? lab0.textContent : '', 80); if (t0 && itemRe.test(t0)) return t0 + ' (sudah terpilih)'; }
         if (f.inp.disabled) await sampai(() => !f.inp.disabled, 4000);     // sebagian dropdown baru terbuka setelah dropdown sebelumnya dipilih
         if (f.inp.disabled) throw new Error('Dropdown "' + f.label + '" masih terkunci.');
+        const sebelum = bersih((f.el.querySelector('.ui-dropdown-label') || {}).textContent || '', 80);
         klik(f.el.querySelector('.ui-dropdown') || f.el);
         const li = await sampai(() => [...document.querySelectorAll('.ui-dropdown-panel .ui-dropdown-items li')].filter(terlihat).find(x => itemRe.test(x.textContent)), 4000);
         if (!li) { klik(f.el.querySelector('.ui-dropdown') || f.el); throw new Error('Pilihan ' + itemRe + ' tidak ada di "' + f.label + '".'); }
@@ -71,7 +72,8 @@
         await tunggu(500);
         const lab = f.el.querySelector('.ui-dropdown-label');
         const tampil = bersih(lab ? lab.textContent : f.el.textContent, 80);
-        if (!itemRe.test(tampil)) throw new Error('"' + f.label + '" tidak berubah (tampil: ' + tampil + ').');
+        // longgar: sebagian dropdown (Provinsi/Kabupaten) hanya menampilkan kode (mis. "22"), jadi cukup bila label berubah dari placeholder.
+        if (!itemRe.test(tampil) && !(longgar && tampil && tampil !== sebelum && !/^--/.test(tampil))) throw new Error('"' + f.label + '" tidak berubah (tampil: ' + tampil + ').');
         return tampil;
     }
     async function pilihRadio(nama, labelRe) {
@@ -509,8 +511,8 @@
             };
             await langkah('Isi nama dan NPWP', async () => { await isi('Nama', /^Nama/i, w.nama, true); await isi('NPWP', /^NPWP/i, w.npwp, true); return 'terisi'; });
             await langkah('Isi nomor rekening dan alamat (bila ada)', async () => { await isi('Nomor rekening', /Rekening/i, w.rekening, false); await isi('Alamat', /^Alamat/i, w.alamat, false); return 'selesai'; });
-            await langkah('Provinsi = ' + w.provinsi, async () => { const r = await pilihDropdown(/Provinsi/i, new RegExp(escRe(w.provinsi), 'i'), root()); await tunggu(1200); return r; });
-            await langkah('Kabupaten/Kota = ' + w.kabupaten, async () => pilihDropdown(/Kabupaten|Kota/i, new RegExp(escRe(w.kabupaten), 'i'), root()));
+            await langkah('Provinsi = ' + w.provinsi, async () => { const r = await pilihDropdown(/Provinsi/i, new RegExp(escRe(w.provinsi), 'i'), root(), true); await tunggu(1200); return r; });
+            await langkah('Kabupaten/Kota = ' + w.kabupaten, async () => pilihDropdown(/Kabupaten|Kota/i, new RegExp(escRe(w.kabupaten), 'i'), root(), true));
             await langkah('Simpan Wajib Pajak', async () => {
                 const sb = [...root().querySelectorAll('button')].filter(terlihat).filter(b => /^\s*Simpan\s*$/i.test(b.textContent) && !b.disabled).pop();
                 if (!sb) throw new Error('Tombol Simpan di form Wajib Pajak tidak ditemukan/nonaktif. Isian terdeteksi: ' + daftarIsian(root()));
