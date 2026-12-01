@@ -11,7 +11,7 @@
     --panel-shadow: 0 1px 2px rgba(0,0,0,0.04), 0 4px 16px rgba(0,0,0,0.03);
     --panel-blur: none;
 }
-body { background: var(--bg-app) !important; background-attachment: fixed; }
+body.h-screen { background: var(--bg-app) !important; background-attachment: fixed; }
 header.h-16 { background: var(--header-bg) !important; }
 .ios-panel { background: var(--panel-bg); border-color: var(--panel-border); }
 #app .ios-panel { box-shadow: var(--panel-shadow); -webkit-backdrop-filter: var(--panel-blur); backdrop-filter: var(--panel-blur); }
@@ -88,3 +88,73 @@ html[data-tema="teal"] .ios-panel.fixed, html[data-tema="senja"] .ios-panel.fixe
 
 /* Header berada di atas isi halaman supaya dropdown (notifikasi) tidak tertutup; blur membuat lapisan tersendiri */
 header.h-16 { position: relative; z-index: 40; }
+
+/* ================= Halaman login: latar ikut tema ================= */
+html[data-tema="teal"] .wallpaper { background: radial-gradient(900px 500px at 20% 0%, #8CCFCB 0%, rgba(140,207,203,0) 70%), linear-gradient(165deg, #A9DAD6 0%, #CFE9E7 50%, #EEF7F6 100%); }
+html[data-tema="senja"] .wallpaper { background: radial-gradient(900px 500px at 80% 0%, #C9B2F0 0%, rgba(201,178,240,0) 70%), linear-gradient(165deg, #D6C6F2 0%, #F4D6E3 55%, #FBE7D6 100%); }
+html[data-tema="samudra"] .wallpaper { background: radial-gradient(900px 500px at 20% 0%, #8DB8F2 0%, rgba(141,184,242,0) 70%), linear-gradient(165deg, #AECAF4 0%, #D3E2F8 55%, #EBF2FC 100%); }
+html[data-tema="teal"] .wallpaper::before, html[data-tema="senja"] .wallpaper::before, html[data-tema="samudra"] .wallpaper::before { background: rgba(255,255,255,0.35); }
+html[data-tema="teal"] .wallpaper::after, html[data-tema="senja"] .wallpaper::after, html[data-tema="samudra"] .wallpaper::after { background: rgba(255,255,255,0.25); }
+
+/* ================= Dashboard Pimpinan (overlay buatan JS, gaya inline) ================= */
+html[data-tema="teal"] #pimpinan-overlay, html[data-tema="senja"] #pimpinan-overlay, html[data-tema="samudra"] #pimpinan-overlay { background: var(--bg-app) !important; }
+html[data-tema="teal"] [role="dialog"][aria-label="Dashboard Pimpinan"], html[data-tema="senja"] [role="dialog"][aria-label="Dashboard Pimpinan"], html[data-tema="samudra"] [role="dialog"][aria-label="Dashboard Pimpinan"] { background: var(--bg-app) !important; background-attachment: fixed; }
+html[data-tema="teal"] [aria-label="Dashboard Pimpinan"] [style*="background:#fff"], html[data-tema="senja"] [aria-label="Dashboard Pimpinan"] [style*="background:#fff"], html[data-tema="samudra"] [aria-label="Dashboard Pimpinan"] [style*="background:#fff"] {
+    background: var(--panel-bg) !important; border-color: var(--panel-border) !important; box-shadow: var(--panel-shadow); -webkit-backdrop-filter: var(--panel-blur); backdrop-filter: var(--panel-blur);
+}
+html[data-tema] [aria-label="Dashboard Pimpinan"] [style*="background:#0071e3"] { background: var(--ios-blue) !important; }
+
+/* ================= Tema PIXEL (retro 8-bit) =================
+   Font piksel, sudut kotak, garis tebal, bayangan keras. Kartu tetap terang agar teks terbaca. */
+html[data-tema="pixel"] {
+    --sf: "Pixelify Sans", "VT323", ui-monospace, "Courier New", monospace;
+    --ios-blue: #2F5BD9; --ios-blue-press: #2447AE; --ios-blue-tint: rgba(47,91,217,0.16);
+    --ios-green: #2E9E4F; --ios-red: #D8342C; --ios-amber: #E39A00;
+    --label: #1A1C2C; --label-secondary: #4A4E69;
+    --bg-app: #8FD3F4;
+    --header-bg: #FFF4D6; --sidebar-bg: #FFF4D6;
+    --panel-bg: #FFFDF5; --panel-border: #1A1C2C; --divider: #1A1C2C;
+    --panel-shadow: 4px 4px 0 #1A1C2C; --panel-blur: none;
+    --field-bg: #FFFFFF;
+}
+html[data-tema="pixel"] body.h-screen, html[data-tema="pixel"] .wallpaper {
+    background-color: #8FD3F4 !important;
+    background-image: linear-gradient(45deg, rgba(255,255,255,.28) 25%, transparent 25%, transparent 75%, rgba(255,255,255,.28) 75%), linear-gradient(45deg, rgba(255,255,255,.28) 25%, transparent 25%, transparent 75%, rgba(255,255,255,.28) 75%) !important;
+    background-size: 24px 24px !important; background-position: 0 0, 12px 12px !important;
+}
+html[data-tema="pixel"] .wallpaper::before, html[data-tema="pixel"] .wallpaper::after { display: none; }
+html[data-tema="pixel"] *, html[data-tema="pixel"] *::before, html[data-tema="pixel"] *::after { border-radius: 0 !important; transition: none !important; }
+html[data-tema="pixel"] body { font-family: var(--sf); letter-spacing: 0.2px; }
+html[data-tema="pixel"] aside { border-right: 4px solid #1A1C2C !important; }
+html[data-tema="pixel"] header.h-16 { border-bottom: 4px solid #1A1C2C !important; }
+html[data-tema="pixel"] .ios-panel, html[data-tema="pixel"] .glass-card, html[data-tema="pixel"] #notif-dropdown {
+    background: var(--panel-bg) !important; border: 3px solid #1A1C2C !important; box-shadow: 4px 4px 0 #1A1C2C !important;
+    -webkit-backdrop-filter: none !important; backdrop-filter: none !important;
+}
+html[data-tema="pixel"] #app .bg-white, html[data-tema="pixel"] #app .bg-slate-50, html[data-tema="pixel"] #app .bg-gray-50 { background-color: #FFFDF5; }
+html[data-tema="pixel"] .btn-ios, html[data-tema="pixel"] .btn-ios-secondary, html[data-tema="pixel"] .btn-ios-danger {
+    border: 3px solid #1A1C2C !important; box-shadow: 3px 3px 0 #1A1C2C; font-weight: 700;
+}
+html[data-tema="pixel"] .btn-ios-secondary { background: #FFFFFF; color: #1A1C2C; }
+html[data-tema="pixel"] .btn-ios-danger { background: #FFD6D3; color: #8C1D18; }
+html[data-tema="pixel"] .btn-ios:active, html[data-tema="pixel"] .btn-ios-secondary:active, html[data-tema="pixel"] .btn-ios-danger:active { transform: translate(3px,3px); box-shadow: 0 0 0 #1A1C2C; }
+html[data-tema="pixel"] .ios-field { border: 3px solid #1A1C2C !important; background: #FFFFFF !important; }
+html[data-tema="pixel"] .ios-field:focus { box-shadow: 3px 3px 0 var(--ios-blue) !important; }
+html[data-tema="pixel"] .sidebar-nav-btn { color: #1A1C2C; font-weight: 600; border: 2px solid transparent; }
+html[data-tema="pixel"] .sidebar-nav-btn:hover { background: #FFFFFF; border-color: #1A1C2C; }
+html[data-tema="pixel"] .sidebar-nav-btn.is-active { background: var(--ios-blue); color: #FFFFFF; border-color: #1A1C2C; box-shadow: 3px 3px 0 #1A1C2C; }
+html[data-tema="pixel"] .ios-badge { border: 2px solid #1A1C2C; }
+html[data-tema="pixel"] #app .ios-panel table thead th { background: #FFE9A8 !important; border-bottom: 3px solid #1A1C2C !important; }
+html[data-tema="pixel"] #app .ios-panel table tbody td { border-color: #1A1C2C33 !important; }
+html[data-tema="pixel"] #app .ios-panel table tbody tr:hover { background-color: #FFF0C2; }
+html[data-tema="pixel"] img, html[data-tema="pixel"] svg image { image-rendering: pixelated; }
+html[data-tema="pixel"] ::-webkit-scrollbar { width: 14px; height: 14px; }
+html[data-tema="pixel"] ::-webkit-scrollbar-track { background: #FFF4D6; border-left: 3px solid #1A1C2C; }
+html[data-tema="pixel"] ::-webkit-scrollbar-thumb { background: #2F5BD9; border: 3px solid #1A1C2C; }
+html[data-tema="pixel"] :focus-visible { outline: 3px dashed #1A1C2C; outline-offset: 2px; }
+html[data-tema="pixel"] #tema-kotak { border: 4px solid #1A1C2C; box-shadow: 6px 6px 0 #1A1C2C; background: #FFFDF5; }
+html[data-tema="pixel"] .tema-kartu { border: 3px solid #1A1C2C; }
+html[data-tema="pixel"] .tema-kartu.is-terpilih { box-shadow: 3px 3px 0 var(--ios-blue); }
+html[data-tema="pixel"] [aria-label="Dashboard Pimpinan"] { background: #8FD3F4 !important; }
+html[data-tema="pixel"] [aria-label="Dashboard Pimpinan"] [style*="background:#fff"] { background: #FFFDF5 !important; border: 3px solid #1A1C2C !important; box-shadow: 4px 4px 0 #1A1C2C; }
+html[data-tema="pixel"] [aria-label="Dashboard Pimpinan"] [style*="background:#0071e3"] { background: var(--ios-blue) !important; border: 3px solid #1A1C2C !important; }
