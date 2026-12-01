@@ -1,0 +1,79 @@
+/**
+ * css/tema.css — Tema tampilan SiMAB (dapat dipilih pengguna).
+ * Tema dipilih lewat atribut <html data-tema="...">: ios | teal | senja | samudra.
+ * Tanpa atribut = tampilan iOS Terang bawaan. Hanya mengubah warna/permukaan, tidak fungsi.
+ */
+:root {
+    --bg-app: #EEEEF0;
+    --header-bg: rgba(255,255,255,0.85);
+    --panel-bg: #fff;
+    --panel-border: var(--divider);
+    --panel-shadow: 0 1px 2px rgba(0,0,0,0.04), 0 4px 16px rgba(0,0,0,0.03);
+    --panel-blur: none;
+}
+body { background: var(--bg-app) !important; background-attachment: fixed; }
+header.h-16 { background: var(--header-bg) !important; }
+.ios-panel { background: var(--panel-bg); border-color: var(--panel-border); }
+#app .ios-panel { box-shadow: var(--panel-shadow); -webkit-backdrop-filter: var(--panel-blur); backdrop-filter: var(--panel-blur); }
+
+/* ---- Tema bergaya kaca (teal / senja / samudra) ---- */
+html[data-tema="teal"], html[data-tema="senja"], html[data-tema="samudra"] {
+    --panel-bg: rgba(255,255,255,0.64);
+    --panel-border: rgba(255,255,255,0.75);
+    --panel-blur: blur(18px) saturate(1.4);
+    --header-bg: rgba(255,255,255,0.45);
+    --sidebar-bg: rgba(255,255,255,0.5);
+    --divider: rgba(20,40,50,0.09);
+    --field-bg: rgba(255,255,255,0.7);
+}
+html[data-tema="teal"] {
+    --bg-app: radial-gradient(1200px 520px at 15% -10%, #8CCFCB 0%, rgba(140,207,203,0) 70%), linear-gradient(165deg, #C4E5E2 0%, #DDEFEE 48%, #F2F9F8 100%);
+    --ios-blue: #0F7B86; --ios-blue-press: #0B606A; --ios-blue-tint: rgba(15,123,134,0.13);
+    --panel-shadow: 0 10px 30px -10px rgba(15,90,100,0.18), 0 1px 0 rgba(255,255,255,0.8) inset;
+}
+html[data-tema="senja"] {
+    --bg-app: radial-gradient(1200px 520px at 85% -10%, #C9B2F0 0%, rgba(201,178,240,0) 70%), linear-gradient(165deg, #E5DAF6 0%, #F7DDE7 52%, #FDEBDD 100%);
+    --ios-blue: #7A4FD8; --ios-blue-press: #6238B8; --ios-blue-tint: rgba(122,79,216,0.13);
+    --panel-shadow: 0 10px 30px -10px rgba(110,60,170,0.18), 0 1px 0 rgba(255,255,255,0.8) inset;
+}
+html[data-tema="samudra"] {
+    --bg-app: radial-gradient(1200px 520px at 15% -10%, #8DB8F2 0%, rgba(141,184,242,0) 70%), linear-gradient(165deg, #C7DCF8 0%, #DCE8FA 50%, #EFF5FC 100%);
+    --ios-blue: #1F6FEB; --ios-blue-press: #1757BC; --ios-blue-tint: rgba(31,111,235,0.13);
+    --panel-shadow: 0 10px 30px -10px rgba(20,70,150,0.18), 0 1px 0 rgba(255,255,255,0.8) inset;
+}
+html[data-tema="teal"] aside, html[data-tema="senja"] aside, html[data-tema="samudra"] aside {
+    -webkit-backdrop-filter: blur(22px) saturate(1.4); backdrop-filter: blur(22px) saturate(1.4);
+    border-right-color: rgba(255,255,255,0.7) !important;
+}
+html[data-tema="teal"] header.h-16, html[data-tema="senja"] header.h-16, html[data-tema="samudra"] header.h-16 {
+    -webkit-backdrop-filter: blur(22px) saturate(1.4); backdrop-filter: blur(22px) saturate(1.4);
+    border-bottom-color: rgba(255,255,255,0.7) !important;
+}
+html[data-tema="teal"] .sidebar-nav-btn:hover, html[data-tema="senja"] .sidebar-nav-btn:hover, html[data-tema="samudra"] .sidebar-nav-btn:hover { background: rgba(255,255,255,0.55); }
+html[data-tema="teal"] .sidebar-nav-btn.is-active, html[data-tema="senja"] .sidebar-nav-btn.is-active, html[data-tema="samudra"] .sidebar-nav-btn.is-active { box-shadow: 0 6px 16px -6px var(--ios-blue); }
+/* kelas Tailwind umum di dalam halaman ikut menjadi kaca */
+html[data-tema="teal"] #app .bg-white, html[data-tema="senja"] #app .bg-white, html[data-tema="samudra"] #app .bg-white {
+    background-color: rgba(255,255,255,0.7);
+}
+html[data-tema="teal"] #app .bg-slate-50, html[data-tema="senja"] #app .bg-slate-50, html[data-tema="samudra"] #app .bg-slate-50,
+html[data-tema="teal"] #app .bg-gray-50, html[data-tema="senja"] #app .bg-gray-50, html[data-tema="samudra"] #app .bg-gray-50 {
+    background-color: rgba(255,255,255,0.4);
+}
+html[data-tema="teal"] #app .ios-panel table tbody tr:hover, html[data-tema="senja"] #app .ios-panel table tbody tr:hover, html[data-tema="samudra"] #app .ios-panel table tbody tr:hover { background-color: rgba(255,255,255,0.6); }
+html[data-tema="teal"] ::-webkit-scrollbar-thumb, html[data-tema="senja"] ::-webkit-scrollbar-thumb, html[data-tema="samudra"] ::-webkit-scrollbar-thumb { background: rgba(20,40,50,0.22); }
+
+/* ---- Jendela pemilih tema ---- */
+#tema-overlay { position: fixed; inset: 0; z-index: 10000; background: rgba(15,23,42,0.38); display: none; align-items: center; justify-content: center; padding: 16px; }
+#tema-overlay.is-open { display: flex; }
+#tema-kotak { width: 100%; max-width: 460px; background: #fff; border-radius: 22px; padding: 20px; box-shadow: 0 24px 60px -12px rgba(0,0,0,0.35); font-family: var(--sf); }
+#tema-kotak h3 { font-size: 16px; font-weight: 700; color: #1D1D1F; margin: 0 0 2px; }
+#tema-kotak p { font-size: 12px; color: #86868B; margin: 0 0 14px; }
+.tema-pil { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+.tema-kartu { text-align: left; border: 2px solid transparent; border-radius: 16px; padding: 8px; background: #F4F4F6; cursor: pointer; transition: transform .1s, border-color .1s; }
+.tema-kartu:hover { transform: translateY(-1px); }
+.tema-kartu.is-terpilih { border-color: var(--ios-blue); background: #fff; }
+.tema-kartu .tema-sw { height: 64px; border-radius: 11px; position: relative; overflow: hidden; border: 1px solid rgba(0,0,0,0.06); }
+.tema-kartu .tema-sw i { position: absolute; left: 8px; right: 8px; bottom: 8px; height: 22px; border-radius: 8px; background: rgba(255,255,255,0.7); }
+.tema-kartu .tema-sw b { position: absolute; left: 8px; top: 8px; width: 28px; height: 8px; border-radius: 4px; }
+.tema-kartu span { display: block; font-size: 12.5px; font-weight: 600; color: #1D1D1F; margin-top: 7px; padding: 0 3px; }
+.tema-kartu small { display: block; font-size: 11px; color: #86868B; padding: 0 3px 2px; }

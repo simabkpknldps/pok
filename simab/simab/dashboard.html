@@ -40,8 +40,10 @@
     <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
     <link rel="stylesheet" href="css/app.css">
+    <link rel="stylesheet" href="css/tema.css?v=1">
+    <script src="js/tema.js?v=1"></script>
 </head>
-<body class="flex h-screen overflow-hidden" style="background: #EEEEF0; color: var(--label); font-family: var(--sf);">
+<body class="flex h-screen overflow-hidden" style="background: var(--bg-app); color: var(--label); font-family: var(--sf);">
 
     <aside class="w-60 flex flex-col shrink-0" style="background: var(--sidebar-bg); border-right: 1px solid var(--divider);">
         <div class="px-5 pt-6 pb-5 flex items-center gap-2.5">
@@ -80,6 +82,7 @@
             </div>
         </nav>
         <div class="px-3 py-3" style="border-top: 1px solid var(--divider);">
+            <button onclick="bukaTema()" class="sidebar-nav-btn"><i class="fa-solid fa-palette"></i> Tema Tampilan</button>
             <button onclick="openSettings()" class="sidebar-nav-btn"><i class="fa-solid fa-gear"></i> Pengaturan</button>
         </div>
     </aside>
@@ -102,6 +105,7 @@
                         <div id="notif-list" class="divide-y" style="border-color: var(--divider);"></div>
                     </div>
                 </div>
+                <button onclick="bukaTema()" class="text-[15px] transition" style="color: var(--label-secondary);" title="Tema tampilan"><i class="fa-solid fa-palette"></i></button>
                 <button onclick="openSettings()" class="text-[15px] transition" style="color: var(--label-secondary);" title="Settings"><i class="fa-solid fa-gear"></i></button>
                 <button onclick="openTahunAnggaranSwitcher()" class="text-[13px] font-medium flex items-center gap-1.5 transition px-3 py-1.5 rounded-lg" style="color: var(--ios-blue); background: rgba(0,113,227,0.08);" title="Ganti Tahun Anggaran">
                     <i class="fa-solid fa-calendar-days"></i> Tahun Anggaran <span id="tahunAktifLabel">…</span>
