@@ -26,18 +26,18 @@
         const t = String(teks || '').replace(/\s+/g, ' ').trim();
         const r = { noDok: '', tanggal: '', total: 0, orang: [], kodeBeban: '' };
         const nd = t.match(/DNPD\s*-?\s*(\d+)\s*\/\s*(\d+)\s*\/\s*(\d{4})/i); if (nd) r.noDok = 'DNPD-' + nd[1] + '/' + nd[2] + '/' + nd[3];
-        const tg = t.match(/Tanggal\s+(\d{1,2})\s+([A-Za-z]+)\s+(\d{4})/); if (tg && BULAN[tg[2].toLowerCase()]) r.tanggal = iso(tg[3], BULAN[tg[2].toLowerCase()], +tg[1]);
+        const tg = t.match(/Tanggal\s+(\d{1,2})(?:\s*-\s*\d{1,2})?\s+([A-Za-z]+)\s+(\d{4})/); if (tg && BULAN[tg[2].toLowerCase()]) r.tanggal = iso(tg[3], BULAN[tg[2].toLowerCase()], +tg[1]);
         const kb = t.match(/Kode Pembebanan\s*:\s*(\S+)/i); if (kb) r.kodeBeban = kb[1];
         const awal = t.search(/\b1\s+[^,]{3,60},\s*NIP\s*:/); if (awal < 0) return r;
         const badan = t.slice(awal);
-        const kepala = [...badan.matchAll(/(?:^|\s)(\d{1,3})\s+([A-Za-z.'\- ]{3,70}?),\s*NIP\s*:\s*(\d{18})\s*,\s*([IV]+\s*\/\s*[a-z])/gi)];
+        const kepala = [...badan.matchAll(/(?:^|\s)(\d{1,3})\s+([A-Za-z.'\- ]{3,70}?),\s*NIP\s*:\s*(\d{15,20})\s*,\s*((?:Eselon\s+)?[IVX]+\s*\/\s*[A-Za-z0-9./]*)/gi)];     // NIP PNS 18 digit; PPNPN 16 digit dengan 'Eselon IV/Gol.III/II/I'
         kepala.forEach((h, i) => {
             const dari = h.index + h[0].length, sampai = i + 1 < kepala.length ? kepala[i + 1].index : (badan.slice(dari).search(/\sJumlah\s+Rp\s*[\d.]+/) >= 0 ? dari + badan.slice(dari).search(/\sJumlah\s+Rp\s*[\d.]+/) : badan.length);
             const seg = badan.slice(dari, sampai);
             const tgl = seg.match(/(\d{1,2}\/\d{1,2}\/\d{4})\s*-\s*(\d{1,2}\/\d{1,2}\/\d{4})/);
             const hr = seg.match(/(\d+)\s*hari/i);
             const rpAll = [...seg.matchAll(/Rp\s*([\d.]+)/g)].map(x => angka(x[1]));
-            const bank = seg.match(/Rp\s*[\d.]+\s+((?:BANK|BPD|PT)[A-Z .&]*?)\s+(\d{6,})/);
+            const bank = seg.match(/Rp\s*[\d.]+\s+((?:BANK|BPD|PT|BRI|BNI|BTN|BCA|BSI|BTPN|CIMB|DANAMON|PERMATA|PANIN)[A-Z .&]*?)\s+(\d{6,})/);
             r.orang.push({ nama: h[2].trim(), nip: h[3], golongan: h[4].replace(/\s+/g, ''), mulai: tgl ? tglSlash(tgl[1]) : '', selesai: tgl ? tglSlash(tgl[2]) : '', hari: hr ? +hr[1] : 0, jumlah: rpAll.length ? rpAll[rpAll.length - 1] : 0, bank: bank ? bank[1].trim() : '', rekening: bank ? bank[2] : '' });
         });
         const tot = [...t.matchAll(/\sJumlah\s+Rp\s*([\d.]+)/g)]; if (tot.length) r.total = angka(tot[tot.length - 1][1]);
