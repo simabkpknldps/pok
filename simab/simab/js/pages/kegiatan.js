@@ -15,6 +15,7 @@
 let kgCurrentTableRowsData = [];
 let kgSdByMak = {};      // kode MAK -> 'RM' / 'PNBP' (dari tabel pok)
 let kgSdFilter = 'ALL';  // filter sumber dana: ALL / RM / PNBP
+window.kgRowsSemua = () => kgAllRows;   // dipakai modul lain (let tidak otomatis jadi properti window)
 let kgAllRows = [];       // SEMUA data dari Firestore (dimuat sekali per masuk halaman/Refresh)
 let kgPegawaiList = [];
 let kgLokasiList = [];
