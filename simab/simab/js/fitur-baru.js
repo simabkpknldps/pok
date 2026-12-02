@@ -21,6 +21,7 @@ const FITUR_POPUP = {
 
 // Terbaru paling atas. untuk: 'semua' | 'admin' (admin kantor & superadmin)
 const FITUR_UPDATE = [
+    { id: 'u-2026-12-02-tema-xp-linux', tanggal: '2026-12-02', untuk: 'semua', judul: 'Tema Windows XP dan Linux', isi: 'Dua tema baru: Windows XP (Luna) dan Linux gaya Ubuntu. Pilih lewat ikon palet di header.' },
     { id: 'u-2026-12-02-tema-win95', tanggal: '2026-12-02', untuk: 'semua', judul: 'Tema Windows 95', isi: 'Tersedia tema Windows 95. Pilih lewat ikon palet di header.' },
     { id: 'u-2026-12-02-tema-pixel', tanggal: '2026-12-02', untuk: 'semua', judul: 'Tema Pixel dan tema di halaman login', isi: 'Tersedia tema Pixel (retro 8-bit). Halaman login dan Dashboard Pimpinan kini ikut tema yang dipilih lewat ikon palet di header.' },
     { id: 'u-2026-12-01-tema', tanggal: '2026-12-01', untuk: 'semua', judul: 'Tema tampilan baru', isi: 'Tampilan SiMAB kini bergaya kaca. Pilih tema (Teal Kaca, Senja, Samudra, atau iOS Terang klasik) lewat ikon palet di header atau menu Tema Tampilan di sidebar. Pilihan tersimpan di peramban Anda.' },
