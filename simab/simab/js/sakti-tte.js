@@ -43,7 +43,7 @@
     const dariB64 = (b) => { const s = atob(b), u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return u; };
 
     // opsi: {pdf:Uint8Array, noSt, ppk, pin}; naikProgres(teks). Hasil: {pdf:Uint8Array, log}. Galat membawa .log
-    function jalankan(opsi, naikProgres) {
+    function kerjakan(job, naikProgres) {
         return new Promise((selesai, tolak) => {
             const reqId = 'tte' + Date.now() + Math.random().toString(36).slice(2, 6);
             let acked = false, beres = false;
@@ -62,9 +62,13 @@
             window.addEventListener('message', dengar);
             const t1 = setTimeout(() => { if (!acked) akhir(tolak, Object.assign(new Error('Ekstensi SAKTI tidak merespons. Pastikan ekstensi versi 0.9.1 atau lebih baru terpasang dan dimuat ulang di halaman ekstensi, lalu tekan Ctrl+F5 di halaman SiMAB.'), { log: '' })); }, 15000);
             const t2 = setTimeout(() => akhir(tolak, Object.assign(new Error('Proses TTE melewati batas waktu 8 menit. Periksa tab Satu Kemenkeu.'), { log: '' })), 8 * 60 * 1000);
-            const job = { nama: 'DNP ' + opsi.noSt, deskripsi: 'DNP ' + opsi.noSt, ppk: opsi.ppk, ppkNip: opsi.ppkNip || '', pin: opsi.pin, pdfBase64: keB64(opsi.pdf) };
             window.postMessage({ simabCmd: 'tte-dnp', reqId, job }, location.origin);
         });
     }
-    window.saktiTte = { stempelNomorSt, sudahTte, punyaDS, ambilNoSt, jalankan };
+    function jalankan(opsi, naikProgres) {
+        return kerjakan({ nama: 'DNP ' + opsi.noSt, deskripsi: 'DNP ' + opsi.noSt, ppk: opsi.ppk, ppkNip: opsi.ppkNip || '', pin: opsi.pin, pdfBase64: keB64(opsi.pdf) }, naikProgres);
+    }
+    // Hanya mengambil dokumen yang sudah di-TTE (manual di Nadine) dari TTE Eksternal > Arsip.
+    function ambil(opsi, naikProgres) { return kerjakan({ mode: 'ambil', nama: 'DNP ' + opsi.noSt }, naikProgres); }
+    window.saktiTte = { stempelNomorSt, sudahTte, punyaDS, ambilNoSt, jalankan, ambil };
 })();

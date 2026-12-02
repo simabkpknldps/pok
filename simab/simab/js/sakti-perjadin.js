@@ -109,7 +109,11 @@
                 <div style="color:#475569;font-size:13px">${esc(row.C)}<br>${esc(row.D)} · ${rp(row.M)}</div>
                 <div style="margin-top:10px;font-size:13px;color:#334155">Unggah <b>DNP</b> (Daftar Nominatif Perjalanan Dinas, PDF) dari e-Perjadin. Nomor dokumen DNP menjadi penyambung dengan SAKTI, dan nilai di SiMAB disesuaikan dengan isinya.</div>
                 <input id="pj-file" type="file" accept="application/pdf,.pdf" style="margin-top:10px;font-size:13px">
-                <div id="pj-ket" style="margin-top:8px;font-size:12px;color:#64748b"></div>${tbl('batal', 'Batal')}`);
+                <div id="pj-ket" style="margin-top:8px;font-size:12px;color:#64748b"></div>
+                <div style="margin-top:12px;padding-top:10px;border-top:1px dashed #cbd5e1;font-size:13px;color:#334155">Sudah di-TTE di Nadine? <b>Ambil otomatis</b> dari Satu Kemenkeu &gt; TTE Eksternal &gt; Arsip (dokumen bernama "DNP &lt;nomor ST&gt;").</div>
+                <div style="display:flex;gap:6px;margin-top:6px;align-items:center"><input id="pj-stambil" type="text" value="${esc((window.saktiTte && window.saktiTte.ambilNoSt(row.C)) || '')}" placeholder="ST-2162/KNL.1401/2026" style="flex:1;min-width:0;padding:6px 8px;border:1px solid #cbd5e1;border-radius:6px;font-size:13px">${tbl('ambil', 'Ambil dari Satu Kemenkeu')}</div>
+                ${tbl('batal', 'Batal')}`);
+            x.querySelector('[data-a=ambil]').onclick = () => ambilDariNadine(x.querySelector('#pj-stambil').value.replace(/\s+/g, ''));
             x.querySelector('[data-a=batal]').onclick = () => k.tutup();
             x.querySelector('#pj-file').onchange = async (e) => {
                 const f = e.target.files[0]; if (!f) return;
@@ -122,6 +126,33 @@
                     setelahFile(f, d);
                 } catch (err) { ket.style.color = '#b91c1c'; ket.textContent = 'Gagal: ' + (err.message || err); }
             };
+        };
+        // TTE sudah dikerjakan manual di Nadine: ekstensi membuka TTE Eksternal > Arsip dan mengunduh dokumennya; lalu dicocokkan dengan data SiMAB.
+        const ambilDariNadine = async (noSt) => {
+            const T = window.saktiTte;
+            if (!T) { alert('Modul TTE belum termuat. Muat ulang halaman.'); return; }
+            if (!/^ST-\d+\/\S+\/\d{4}$/i.test(noSt)) { alert('Nomor ST belum benar. Contoh: ST-2162/KNL.1401/2026'); return; }
+            const baris = [];
+            const tampil = (j, e) => k.isi(`<div style="font-weight:600;margin-bottom:6px">${j}</div><div style="font-size:12.5px;color:#475569;line-height:1.5">${baris.map(esc).join('<br>')}</div>${e || ''}`);
+            const naik = (t) => { baris.push(t); tampil('Mengambil dokumen ber-TTE...', '<div style="margin-top:8px;font-size:11.5px;color:#64748b">Tab Satu Kemenkeu dibuka otomatis. Jangan memakai tab itu sampai selesai.</div>'); };
+            try {
+                naik('Menghubungi ekstensi...');
+                const hasil = await T.ambil({ noSt }, naik);
+                naik('Membaca dokumen...');
+                const fb = new File([hasil.pdf], 'DNP ' + noSt.replace(/[\/\\]/g, '_') + ' TTE.pdf', { type: 'application/pdf' });
+                const tb = await teksPdf(fb), db = parseDnp(tb);
+                if (!db.noDok || !db.orang.length) throw new Error('PDF yang diunduh tidak terbaca sebagai DNP (nomor dokumen / daftar pejabat tidak ditemukan). Unduh manual dari Nadine lalu unggah di sini.');
+                if (!T.punyaDS(hasil.pdf) && !confirm('Dokumen di Arsip belum memuat tanda tangan digital (DS). Tetap pakai?')) { awal(); return; }
+                setelahFile(fb, db);
+            } catch (err) {
+                const log = err && err.log ? err.log : '';
+                const y = k.isi(`<div style="font-weight:600;color:#b91c1c;margin-bottom:6px">Gagal mengambil dokumen dari Satu Kemenkeu</div><div style="font-size:13px;color:#334155">${esc(err.message || err)}</div>
+                    ${log ? `<pre style="margin-top:8px;max-height:170px;overflow:auto;background:#0f172a;color:#e2e8f0;padding:8px;border-radius:8px;font-size:11px;white-space:pre-wrap">${esc(log)}</pre>` : ''}
+                    <div style="font-size:11.5px;color:#64748b;margin-top:6px">Alternatif: unduh dokumen ber-TTE dari Nadine sendiri lalu unggah di popup ini.</div>${tbl('lagi', 'Coba lagi')}${tbl('kembali', 'Kembali')}${tbl('batal', 'Batal')}`);
+                y.querySelector('[data-a=lagi]').onclick = () => ambilDariNadine(noSt);
+                y.querySelector('[data-a=kembali]').onclick = () => awal();
+                y.querySelector('[data-a=batal]').onclick = () => k.tutup();
+            }
         };
         const setelahFile = (f, d) => {
             file = f; dnp = d;
