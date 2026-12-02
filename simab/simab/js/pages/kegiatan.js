@@ -14,6 +14,7 @@
 
 let kgCurrentTableRowsData = [];
 let kgSdByMak = {};      // kode MAK -> 'RM' / 'PNBP' (dari tabel pok)
+let kgJbFilter = 'ALL';  // filter jenis bayar: ALL / UP / TUP / NONE (belum ditandai)
 let kgSdFilter = 'ALL';  // filter sumber dana: ALL / RM / PNBP
 window.kgRowsSemua = () => kgAllRows;   // dipakai modul lain (let tidak otomatis jadi properti window)
 let kgAllRows = [];       // SEMUA data dari Firestore (dimuat sekali per masuk halaman/Refresh)
@@ -37,6 +38,7 @@ async function initKegiatanPage() {
     kgCurrentTableRowsData = [];
     kgAllRows = [];
     kgSdFilter = 'ALL';
+    kgJbFilter = 'ALL';
     kgFirstLoad = true;
     kgQuery = { statusFilter: 'Dalam Proses', search: '', spm: '' };
 
@@ -93,6 +95,13 @@ function bindKegiatanEvents() {
         });
     });
 
+    document.querySelectorAll('input[name="kg-jbFilter"]').forEach(rb => {
+        rb.addEventListener('change', function () {
+            kgJbFilter = this.value;
+            kgApplyFilterAndRender();
+        });
+    });
+
     document.querySelectorAll('input[name="kg-statusFilter"]').forEach(rb => {
         rb.addEventListener('change', function () {
             kgQuery.statusFilter = this.value;
@@ -135,6 +144,9 @@ function bindKegiatanEvents() {
             if (!bolehAksiTerbatas) { alert(pesanTolak); return; }
             const rowK = kgAllRows.find(x => String(x.A) === String(tr.dataset.id));
             if (rowK && window.saktiKirimDenganJenis) window.saktiKirimDenganJenis(rowK);
+        }
+        else if (btn.classList.contains('kg-btn-jb')) {
+            if (bolehAksiTerbatas) kgUbahJenisBayar(tr); else alert(pesanTolak);
         }
         else if (btn.classList.contains('kg-btn-sakti')) {
             if (bolehAksiTerbatas) kgToggleSakti(tr); else alert(pesanTolak);
@@ -297,7 +309,7 @@ function kgRenderTable(rows) {
 
         tr.innerHTML = `
             <td class="p-2.5 align-top">${r.B ?? ''}${kgSdBadge(r.B)}</td>
-            <td class="p-2.5 align-top">${r.S ? `<button type="button" class="kg-st-link text-left text-sky-700 hover:underline" data-link="${String(r.S).replace(/"/g, '&quot;')}" title="Lihat PDF Surat Tugas">${r.C ?? ''}</button>` : (r.C ?? '')}${r.SAKTI === 'sudah' ? ' <span class="kg-sakti-badge" title="Data ini sudah tercatat di SAKTI"></span>' : ''}</td>
+            <td class="p-2.5 align-top">${r.S ? `<button type="button" class="kg-st-link text-left text-sky-700 hover:underline" data-link="${String(r.S).replace(/"/g, '&quot;')}" title="Lihat PDF Surat Tugas">${r.C ?? ''}</button>` : (r.C ?? '')}${r.SAKTI === 'sudah' ? ' <span class="kg-sakti-badge" title="Data ini sudah tercatat di SAKTI"></span>' : ''}${r.JB ? ` <span class="kg-jb-badge kg-jb-${r.JB.toLowerCase()}" title="Jenis bayar: ${r.JB}">${r.JB}</span>` : ''}</td>
             <td class="p-2.5 align-top">${r.D ? `<button type="button" class="kg-pelaksana-link text-left" data-nama="${String(r.D).replace(/"/g, '&quot;')}" data-ini="${kgInisial(r.D)}">${r.D}</button>` : ''}</td>
             <td class="p-2.5 align-top">${r.E ?? ''}</td>
             <td class="p-2.5 align-top whitespace-nowrap">${formatDate(r.F)}</td>
@@ -315,6 +327,7 @@ function kgRenderTable(rows) {
                     ${(window.lptIsPerjadin && window.lptIsPerjadin(r.B)) ? `<button class="kg-mi kg-btn-konsep text-emerald-600" title="Generate konsep LPT"><i class="fa-solid fa-file-pen"></i><span>Generate konsep LPT</span></button>` : ''}
                     ${(r.SAKTI !== 'sudah' && window.saktiBisaKirim && window.saktiBisaKirim(r.B)) ? `<button class="kg-mi kg-btn-kirim-sakti text-sky-600" title="Catat kegiatan ini ke SAKTI (perlu sesi SAKTI aktif)"><i class="fa-solid fa-paper-plane"></i><span>Kirim ke SAKTI</span></button>` : ''}
                     <button class="kg-mi kg-btn-sakti ${r.SAKTI === 'sudah' ? 'text-emerald-600' : ''}" title="Tandai sudah/belum tercatat di SAKTI"><i class="fa-solid fa-link"></i><span>${r.SAKTI === 'sudah' ? 'Batalkan tanda SAKTI' : 'Tandai sudah di SAKTI'}</span></button>
+                    <button class="kg-mi kg-btn-jb" title="Tandai jenis bayar UP / TUP"><i class="fa-solid fa-tag"></i><span>Jenis bayar</span></button>
                     <button class="kg-mi kg-btn-bayar" title="Bayar"><i class="fa-solid fa-hand-holding-dollar"></i><span>Bayar</span></button>
                     <button class="kg-mi kg-btn-sp2d" title="SP2D"><i class="fa-solid fa-money-bill-transfer"></i><span>SP2D</span></button>
                     <button class="kg-mi kg-btn-detil text-sky-600" title="Detil"><i class="fa-solid fa-circle-info"></i><span>Detil</span></button>
@@ -410,7 +423,7 @@ async function kgLoadData(forceRefresh) {
             I: d.tgl_lpt || '', J: d.tgl_bayar || '',
             M: Number(d.jumlah) || 0, N: d.user || '', O: d.tgl_rekam || '',
             P: d.status || '', Q: d.tgl_sp2d || '', R: d.nomor_spm || '',
-            T: d.dokumen_link || '', U: d.spby_link || '', S: d.st_link || '', SAKTI: d.sakti_status || '',
+            T: d.dokumen_link || '', U: d.spby_link || '', S: d.st_link || '', SAKTI: d.sakti_status || '', JB: d.jenis_bayar === 'UP' || d.jenis_bayar === 'TUP' ? d.jenis_bayar : '',
             KANTOR: d.kantor_id || '', TAHUN: d.tahun || null, PERBANTUAN: d.perbantuan === true
         }));
 
@@ -468,6 +481,7 @@ function kgApplyFilterAndRender() {
     }
 
     if (kgSdFilter !== 'ALL') rows = rows.filter(r => kgSdByMak[String(r.B || '').trim()] === kgSdFilter);
+    if (kgJbFilter !== 'ALL') rows = rows.filter(r => kgJbFilter === 'NONE' ? !r.JB : r.JB === kgJbFilter);
 
     kgCurrentTableRowsData = rows;
     kgRenderTable(rows);
@@ -1618,6 +1632,13 @@ function kgShowSP2DPopup(tr) {
         <label class="${kgLabelClass}">Sumber dana (hanya baris yang tampil yang disimpan)</label>
         <div id="kg-sp2dSd" class="flex gap-2"></div>
         <div id="kg-sp2dSdInfo" class="text-xs text-slate-500"></div>
+        <label class="${kgLabelClass}">Jenis bayar SPM ini (satu SPM sebaiknya satu jenis)</label>
+        <div id="kg-sp2dJb" class="flex gap-4 text-sm">
+            <label><input type="radio" name="kg-sp2dJbPilih" value="ALL" checked> Semua</label>
+            <label><input type="radio" name="kg-sp2dJbPilih" value="UP"> UP</label>
+            <label><input type="radio" name="kg-sp2dJbPilih" value="TUP"> TUP</label>
+        </div>
+        <div id="kg-sp2dJbInfo" class="text-xs text-slate-500"></div>
         <label class="${kgLabelClass}">Cari di tabel</label>
         <input id="kg-sp2dSearch" type="text" placeholder="Cari..." class="${kgInputClass}">
         <div class="border border-slate-200 rounded-lg max-h-72 overflow-y-auto">
@@ -1625,7 +1646,7 @@ function kgShowSP2DPopup(tr) {
                 <thead class="bg-slate-100 sticky top-0">
                     <tr>
                         <th class="p-2">ID Kegiatan</th><th class="p-2">Uraian / No ST</th><th class="p-2">Nama</th>
-                        <th class="p-2">Tujuan</th><th class="p-2 text-right">Jumlah</th><th class="p-2 text-center">Aksi</th>
+                        <th class="p-2">Tujuan</th><th class="p-2 text-right">Jumlah</th><th class="p-2 text-center">Jenis</th><th class="p-2 text-center">Aksi</th>
                     </tr>
                 </thead>
                 <tbody id="kg-sp2dTableBody"></tbody>
@@ -1648,9 +1669,11 @@ function kgShowSP2DPopup(tr) {
         newRow.className = 'border-t border-slate-100';
         const barisData = kgAllRows.find(x => String(x.A) === String(id));
         newRow.dataset.sd = (barisData && kgSdByMak[String(barisData.B || '').trim()]) || '';
+        newRow.dataset.jb = (barisData && barisData.JB) || '';
         newRow.innerHTML = `
             <td class="p-1.5">${id}</td><td class="p-1.5">${uraian}${newRow.dataset.sd ? kgSdBadge(barisData.B) : ''}</td><td class="p-1.5">${nama}</td>
             <td class="p-1.5">${tujuan}</td><td class="p-1.5 text-right">${jumlah}</td>
+            <td class="p-1.5 text-center kg-sp2dJbSel">${newRow.dataset.jb ? `<span class="kg-jb-badge kg-jb-${newRow.dataset.jb.toLowerCase()}">${newRow.dataset.jb}</span>` : '<span class="text-slate-400">-</span>'}</td>
             <td class="p-1.5 text-center"><button class="text-red-500"><i class="fa-solid fa-trash"></i></button></td>
         `;
         newRow.querySelector('button').onclick = () => newRow.remove();
@@ -1659,17 +1682,21 @@ function kgShowSP2DPopup(tr) {
 
     // Filter sumber dana (RM / PNBP): baris yang tidak cocok disembunyikan DAN tidak ikut disimpan,
     // supaya satu SPM/SP2D hanya berisi satu sumber dana.
-    let sp2dSd = 'ALL';
+    let sp2dSd = 'ALL', sp2dJb = 'ALL';
     const terapkanSd = () => {
-        let tampil = 0;
+        let tampil = 0, akanDitandai = 0;
         tbody.querySelectorAll('tr').forEach(r => {
-            const sembunyi = sp2dSd !== 'ALL' && r.dataset.sd !== sp2dSd;
+            // Jenis bayar: baris berjenis lain disembunyikan (tidak ikut disimpan); baris belum ditandai ikut dan akan ditandai.
+            const jbLain = sp2dJb !== 'ALL' && r.dataset.jb && r.dataset.jb !== sp2dJb;
+            const sembunyi = (sp2dSd !== 'ALL' && r.dataset.sd !== sp2dSd) || jbLain;
             r.dataset.sdHide = sembunyi ? '1' : '';
             r.style.display = sembunyi ? 'none' : '';
-            if (!sembunyi) tampil++;
+            if (!sembunyi) { tampil++; if (sp2dJb !== 'ALL' && !r.dataset.jb) akanDitandai++; }
         });
         popup.querySelector('#kg-sp2dSdInfo').textContent = `${tampil} baris akan disimpan`;
+        popup.querySelector('#kg-sp2dJbInfo').textContent = sp2dJb === 'ALL' ? '' : (akanDitandai ? `${akanDitandai} baris belum bertanda akan ditandai ${sp2dJb}. Hapus (ikon tong sampah) bila bukan ${sp2dJb}.` : '');
     };
+    popup.querySelectorAll('input[name="kg-sp2dJbPilih"]').forEach(rb => rb.addEventListener('change', function () { sp2dJb = this.value; terapkanSd(); }));
     commonRenderSumberToggle(popup.querySelector('#kg-sp2dSd'), 'ALL', v => { sp2dSd = v; terapkanSd(); });
     terapkanSd();
 
@@ -1703,7 +1730,9 @@ function kgShowSP2DPopup(tr) {
             const results = await Promise.all(ids.map(id => {
                 const rowData = kgAllRows.find(r => String(r.A) === String(id));
                 const status = kgComputeStatus(rowData?.G, rowData?.I, rowData?.J, tglSP2D);
-                return sb.from('kegiatan').update({ tgl_sp2d: normDate(tglSP2D), nomor_spm: nomorSPM, status }).eq('id', id);
+                const isi = { tgl_sp2d: normDate(tglSP2D), nomor_spm: nomorSPM, status };
+                if (sp2dJb !== 'ALL' && rowData && !rowData.JB) isi.jenis_bayar = sp2dJb;      // tandai baris lama yang belum bertanda
+                return sb.from('kegiatan').update(isi).eq('id', id);
             }));
             const gagal = results.find(r => r.error);
             if (gagal) throw new Error(gagal.error.message);
@@ -2478,6 +2507,46 @@ function kgShowLoading(show) {
 window.initKegiatanPage = initKegiatanPage;
 window.kgSdUntuk = (b) => kgSdByMak[String(b || '').trim()] || '';
 
+
+// Jenis bayar (UP / TUP / kosong). Terisi otomatis saat kirim ke SAKTI; di sini bisa diubah manual.
+function kgUbahJenisBayar(tr) {
+    const id = tr.dataset.id;
+    const row = kgAllRows.find(r => String(r.A) === String(id));
+    if (!row) return;
+    const grup = row.R ? kgAllRows.filter(r => String(r.R || '').trim() === String(row.R).trim()) : [];
+    const { overlay, popup } = kgOpenOverlay(`
+        <h3 class="text-center text-sky-700 font-semibold text-base">Jenis Bayar</h3>
+        <div class="text-xs text-slate-500">${String(row.C || '').replace(/</g, '&lt;')} — ${String(row.D || '').replace(/</g, '&lt;')}</div>
+        <div class="flex gap-4 justify-center py-2 text-sm">
+            <label><input type="radio" name="kg-jbPilih" value="UP" ${row.JB === 'UP' ? 'checked' : ''}> UP</label>
+            <label><input type="radio" name="kg-jbPilih" value="TUP" ${row.JB === 'TUP' ? 'checked' : ''}> TUP</label>
+            <label><input type="radio" name="kg-jbPilih" value="" ${!row.JB ? 'checked' : ''}> Belum ditandai</label>
+        </div>
+        <label class="text-xs text-slate-600 flex items-start gap-2"><input type="checkbox" id="kg-jbSemua" ${grup.length > 1 ? '' : 'disabled'}>
+            <span>Terapkan juga ke ${grup.length > 1 ? (grup.length - 1) + ' baris lain' : 'baris lain'} dengan Nomor SPM yang sama${row.R ? ' (' + String(row.R).replace(/</g, '&lt;') + ')' : ' (baris ini belum punya SPM)'}</span></label>
+        <div class="flex justify-end gap-2 mt-2">
+            <button id="kg-jbBatal" class="px-4 py-2 bg-slate-200 text-slate-600 rounded-lg text-sm font-medium">Batal</button>
+            <button id="kg-jbSimpan" class="px-4 py-2 bg-sky-600 text-white rounded-lg text-sm font-medium">Simpan</button>
+        </div>`);
+    popup.querySelector('#kg-jbBatal').onclick = () => overlay.remove();
+    popup.querySelector('#kg-jbSimpan').onclick = async function () {
+        const v = (popup.querySelector('input[name="kg-jbPilih"]:checked') || {}).value || '';
+        const target = (popup.querySelector('#kg-jbSemua').checked && grup.length) ? grup : [row];
+        this.disabled = true;
+        try {
+            await waitSupabaseAuthReady();
+            const { error } = await sb.from('kegiatan').update({ jenis_bayar: v || null }).in('id', target.map(r => r.A));
+            if (error) {
+                if (/jenis_bayar/i.test(error.message || '')) throw new Error('Kolom belum ada. Jalankan supabase-jenis-bayar.sql di Supabase.');
+                throw new Error(error.message);
+            }
+            target.forEach(r => { r.JB = v; });
+            overlay.remove();
+            if (typeof kgApplyFilterAndRender === 'function') kgApplyFilterAndRender();
+            if (typeof showToast === 'function') showToast(v ? 'Jenis bayar ' + v + ' disimpan (' + target.length + ' baris).' : 'Tanda jenis bayar dihapus.');
+        } catch (e) { alert(e.message || e); this.disabled = false; }
+    };
+}
 
 // Tandai kegiatan sudah/belum tercatat di SAKTI (kolom sakti_status). Nanti diisi otomatis saat integrasi SAKTI aktif.
 async function kgToggleSakti(tr) {

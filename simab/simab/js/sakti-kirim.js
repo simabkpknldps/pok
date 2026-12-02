@@ -115,7 +115,11 @@
             const dasar = String(r.uraian || '').replace(/^\s*\(SPBy-\d+\)\s*/i, '');
             const isi = { uraian: '(SPBy-' + n + ') ' + dasar, sakti_status: 'sudah', sakti_pada: new Date().toISOString() };
             if (opsi && opsi.tglBayar) { isi.tgl_bayar = opsi.tglBayar; isi.status = 'Terbayar'; }
-            const { error } = await sb.from('kegiatan').update(isi).eq('id', r.id);
+            if (opsi && (opsi.jenis === 'UP' || opsi.jenis === 'TUP')) isi.jenis_bayar = opsi.jenis;     // penanda UP/TUP (kolom jenis_bayar)
+            let { error } = await sb.from('kegiatan').update(isi).eq('id', r.id);
+            if (error && isi.jenis_bayar && /jenis_bayar/i.test(error.message || '')) {      // kolom belum dibuat: tetap catat hasil SAKTI
+                delete isi.jenis_bayar; ({ error } = await sb.from('kegiatan').update(isi).eq('id', r.id));
+            }
             if (error) throw new Error(error.message);
         }
         if (window.kgLoadData) try { window.kgLoadData(true); } catch (_) { }
@@ -195,7 +199,7 @@
                     clearTimeout(batas);
                     try {
                         await waitSupabaseAuthReady();
-                        await tulisHasil(rincian.map(r => ({ id: r.id, uraian: r.uraian || d.uraian })), m.spby, pj ? { tglBayar: job.tanggal } : null);
+                        await tulisHasil(rincian.map(r => ({ id: r.id, uraian: r.uraian || d.uraian })), m.spby, Object.assign({ jenis: job.jenis }, pj ? { tglBayar: job.tanggal } : {}));
                         const x = k.isi(`<div style="font-weight:600;color:#166534;margin-bottom:6px">✅ Tercatat di SAKTI</div><div>No. Perintah Bayar: <b>${esc(m.nomor || '')}</b></div><div style="margin-top:4px">${rincian.length > 1 ? rincian.length + ' kegiatan dalam paket ini: uraian' : 'Uraian'} di SiMAB kini diawali <b>(${esc(m.spby)})</b> dan ditandai sudah di SAKTI.</div><div style="margin-top:8px;font-size:12px;color:#64748b">Potongan pajak (bila ada) diisi manual di SAKTI.</div>${tbl('tutup', 'Tutup')}`);
                         x.querySelector('[data-a=tutup]').onclick = () => { k.tutup(); akhiri({ status: 'sukses', spby: m.spby, nomor: m.nomor }); };
                     } catch (e) { galat('Tersimpan di SAKTI (' + (m.nomor || '?') + ') tetapi gagal memperbarui SiMAB: ' + (e.message || e) + '. Isi manual: (' + m.spby + ').'); }

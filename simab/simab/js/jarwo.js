@@ -518,12 +518,13 @@
         id, mak: m, uraian: urKu, pelaksana: v('pv'), tujuan: v('lk').trim(), tgl_st: normDate(tk), tgl_mulai: normDate(tk), tgl_selesai: normDate(tk),
         tgl_lpt: null, tgl_bayar: normDate(tb), jumlah: jm, user, status: kgComputeStatus(tk, '', tb, ''), tgl_sp2d: null,
         nomor_spm: '', dokumen_link: '', spby_link: '', tgl_rekam: normDate(today), perbantuan: false, kantor_id: kantor, tahun,
-        ...(noSpby ? { sakti_status: 'sudah', sakti_pada: new Date().toISOString() } : {}),
+        ...(noSpby ? { sakti_status: 'sudah', sakti_pada: new Date().toISOString(), ...((v('jn') === 'UP' || v('jn') === 'TUP') ? { jenis_bayar: v('jn') } : {}) } : {}),
         ...(ex.length ? { sakti_paket: idKu } : {})
       });
       const idEx = ex.map(() => kgGenerateRandomId(10));
       const semuaBaris = [dasarBaris(idKu, mak, Number(v('jm')) || 0)].concat(ex.map((e, i) => dasarBaris(idEx[i], e.mak, e.jumlah)));
-      const { error } = await sb.from('kegiatan').insert(semuaBaris);
+      let { error } = await sb.from('kegiatan').insert(semuaBaris);
+      if (error && /jenis_bayar/i.test(error.message || '')) { semuaBaris.forEach(b => { delete b.jenis_bayar; }); ({ error } = await sb.from('kegiatan').insert(semuaBaris)); }   // kolom belum dibuat
       if (error) throw new Error(/sakti_paket/i.test(error.message) ? 'Kolom sakti_paket belum ada di database. Jalankan supabase-sakti-paket.sql di Supabase terlebih dulu. (' + error.message + ')' : error.message);
       // Bahan untuk pencatatan otomatis ke SAKTI (dijalankan setelah konfirmasi tersimpan tampil)
       const rincian = [{ id: idKu, mak, jumlah: Number(v('jm')) || 0, uraian: urKu }].concat(ex.map((e, i) => ({ id: idEx[i], mak: e.mak, jumlah: e.jumlah, uraian: urKu })));
