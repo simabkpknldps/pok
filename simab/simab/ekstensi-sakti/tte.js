@@ -48,11 +48,14 @@
     const KLIKABEL = 'button, a, [role=button], [role=tab], [role=menuitem], [role=option], [role=radio], [role=checkbox], input[type=button], input[type=submit], label, li, .btn, .tab, .nav-link';
     const teksEl = (el) => bersih(el.value && /^(button|submit)$/.test(el.type || '') ? el.value : el.textContent, 120);
     function dialogAtas() {
-        const sel = '[role=dialog], [aria-modal=true], .modal.show, .modal-dialog, .v-dialog, .v-overlay__content, .q-dialog, .mat-dialog-container, .swal2-popup, .ant-modal, .el-dialog, .MuiDialog-paper, .p-dialog, .ui-dialog, .cdk-overlay-pane, [class*=modal], [class*=Modal], [class*=dialog], [class*=Dialog]';
-        const arr = [...document.querySelectorAll(sel)].filter(terlihat).filter(d => d.querySelector('input, textarea, button, select, a'));
-        // Ambil yang paling dalam dari yang terakhir: pembungkus (backdrop) sering ikut cocok.
-        const sempit = arr.filter(d => !arr.some(x => x !== d && d.contains(x)));
-        return sempit.length ? sempit[sempit.length - 1] : null;
+        const vis = (sel) => [...document.querySelectorAll(sel)].filter(terlihat).filter(d => d.querySelector('input, textarea, button, select, a'));
+        const luar = (arr) => arr.filter(d => !arr.some(x => x !== d && x.contains(d)));      // pembungkus terluar (bukan footer/header di dalamnya)
+        const penuh = (d) => { const r = d.getBoundingClientRect(); return r.width >= innerWidth * 0.98 && r.height >= innerHeight * 0.98; };      // latar gelap
+        let arr = vis('[role=dialog], [aria-modal=true]');
+        if (arr.length) { const l = luar(arr); const kecil = l.filter(d => !penuh(d)); return (kecil.length ? kecil : l).pop(); }
+        arr = vis('.modal.show, .modal-dialog, .v-dialog, .v-overlay__content, .q-dialog, .mat-dialog-container, .swal2-popup, .ant-modal, .el-dialog, .MuiDialog-paper, .p-dialog, .ui-dialog, .cdk-overlay-pane, [class*=modal], [class*=Modal], [class*=dialog], [class*=Dialog]');
+        const l = luar(arr).filter(d => !penuh(d));
+        return l.length ? l[l.length - 1] : null;
     }
     function cariTeks(re, root, opsi) {
         const r = root || document, o = opsi || {};
@@ -179,30 +182,45 @@
         if (!tb) { const tab = cariTeks(/^Penandatanganan\b/i); if (tab) { klik(tab); await tunggu(700); } tb = await sampai(() => cariTeks(/^\+?\s*Tambah Penandatangan$/i), 6000); }
         if (!tb) throw new Error('Tombol "Tambah Penandatangan" tidak ditemukan. ' + ringkas());
         klik(tb);
-        const dlg = await sampai(() => dialogAtas(), 6000);
+        let dlg = await sampai(() => dialogAtas(), 6000);
         const root = dlg || document;
-        const internal = await sampai(() => cariTeks(/^Pegawai Internal$/i, root) || cariTeks(/^Internal$/i, root), 3000);
-        if (internal) { klik(internal); await tunggu(600); catat('  memilih Pegawai Internal'); }
-        else {
-            const sel = [...root.querySelectorAll('select')].find(s => [...s.options].some(o => /internal/i.test(o.textContent)));
-            if (sel) { const o = [...sel.options].find(o => /internal/i.test(o.textContent)); sel.value = o.value; sel.dispatchEvent(new Event('change', { bubbles: true })); await tunggu(500); catat('  memilih Pegawai Internal (select)'); }
-            else catat('  opsi "Pegawai Internal" tidak ada (mungkin sudah bawaan); lanjut ke pencarian nama');
+        const cariOpsi = () => cariTeks(/^Pegawai Internal$/i, root) || cariTeks(/^Pegawai Internal$/i, document);
+        let internal = await sampai(cariOpsi, 1500);
+        if (!internal) {          // daftar belum terbuka: klik pemicu (tertulis "Unit Internal") lalu pilih "Pegawai Internal"
+            const pemicu = cariTeks(/^Unit Internal$/i, root);
+            if (pemicu) { klik(pemicu); internal = await sampai(cariOpsi, 4000); }
         }
+        if (internal) {
+            klik(internal.closest && internal.closest(KLIKABEL) && !internal.matches(KLIKABEL) ? internal.closest(KLIKABEL) : internal);
+            await tunggu(900);
+            const masihUnit = await sampai(() => !cariTeks(/^Pegawai Internal$/i, root) || cariTeks(/pegawai internal/i, root, { semua: true }).length, 1500);
+            catat('  memilih Pegawai Internal');
+        } else {
+            const sel = [...root.querySelectorAll('select')].find(x => [...x.options].some(o => /pegawai internal/i.test(o.textContent)));
+            if (sel) { const o = [...sel.options].find(o => /pegawai internal/i.test(o.textContent)); sel.value = o.value; sel.dispatchEvent(new Event('change', { bubbles: true })); await tunggu(500); catat('  memilih Pegawai Internal (select)'); }
+            else throw new Error('Pilihan "Pegawai Internal" tidak ditemukan di dialog. ' + ringkas());
+        }
+        dlg = dialogAtas() || dlg;      // isi dialog bisa dibuat ulang setelah jenis penerima diganti
         const cari = await sampai(() => [...(dlg || document).querySelectorAll('input:not([type=checkbox]):not([type=radio]):not([type=file]):not([type=hidden]), textarea')].filter(terlihat).find(e => /cari|nama|pegawai|search|nip|pilih|ketik/.test(labelDari(e)) || e.type === 'search') || [...(dlg || document).querySelectorAll('input[type=text], input:not([type])')].filter(terlihat)[0], 4000);
         if (!cari) throw new Error('Kolom pencarian pegawai tidak ditemukan. ' + ringkas());
         const kata = bersih(job.ppk).toLowerCase().split(' ').filter(Boolean);
         const kecocokan = () => [...document.querySelectorAll('[role=option], li, tr, [role=row], .v-list-item, .mat-option, .ant-select-item, .dropdown-item, [class*=option], [class*=item], label')].filter(terlihat).filter(e => { const t = bersih(e.textContent, 300).toLowerCase(); return kata.every(k => t.includes(k)); }).filter((e, i, a) => !a.some(x => x !== e && e.contains(x)));
+        const kecocokan2 = () => {          // pohon/daftar tanpa tag baku: elemen terkecil yang memuat semua kata nama, naik ke baris yang punya kotak centang
+            const leaf = [...(dlg || document).querySelectorAll('span, div, p, label, td, a, b, strong')].filter(terlihat).filter(e => !e.contains(cari) && kata.every(k => bersih(e.textContent, 300).toLowerCase().includes(k)) && ![...e.children].some(c => kata.every(k => bersih(c.textContent, 300).toLowerCase().includes(k))));
+            return leaf.map(e => { let p = e; for (let i = 0; i < 5 && p; i++, p = p.parentElement) if (p.querySelector('input[type=checkbox], [role=checkbox]')) return p; return e; }).filter((e, i, a) => a.indexOf(e) === i);
+        };
         await ketik(cari, job.ppk);
-        let opsi = await sampai(() => { const c = kecocokan().filter(e => !e.contains(cari)); return c.length ? c : null; }, 10000);
+        let opsi = await sampai(() => { const c = kecocokan().filter(e => !e.contains(cari) && !(e.contains(dlg))); const d = c.length ? c : kecocokan2(); return d.length ? d : null; }, 10000);
         if (!opsi) { await ketik(cari, kata[0] || job.ppk); opsi = await sampai(() => { const c = kecocokan().filter(e => !e.contains(cari)); return c.length ? c : null; }, 8000); }
         if (!opsi) throw new Error('Pegawai "' + job.ppk + '" tidak muncul di hasil pencarian. ' + ringkas());
         if (opsi.length > 1) catat('  ' + opsi.length + ' hasil cocok; memakai yang pertama: ' + bersih(opsi[0].textContent, 90));
         const pilih = opsi[0], cb = pilih.querySelector('input[type=checkbox], input[type=radio], [role=checkbox]');
-        klik(cb || pilih); await tunggu(500);
-        // "centang": bila ada kotak centang yang belum tercentang di dialog, centang (satu baris hasil)
-        const kotak = [...(dlg || document).querySelectorAll('input[type=checkbox], [role=checkbox]')].filter(terlihat);
-        const belum = kotak.filter(c => !(c.checked || c.getAttribute('aria-checked') === 'true'));
-        if (belum.length && kotak.length <= 2) { klik(belum[0]); await tunggu(400); catat('  mencentang pegawai'); }
+        if (cb) { klik(terlihat(cb) ? cb : (cb.closest('label, span, div') || cb.parentElement || cb)); } else klik(pilih);
+        await tunggu(700);
+        { const c = cb || pilih.querySelector('input[type=checkbox]'); const on = c && (c.checked || c.getAttribute('aria-checked') === 'true'); if (c && !on) { klik(c.parentElement || c); await tunggu(500); } }
+        const panelKanan = bersih((dlg || document).textContent, 1200).toLowerCase();
+        if (!kata.every(k => panelKanan.includes(k))) catat('  peringatan: nama belum terlihat di dialog setelah dicentang');
+        dlg = dialogAtas() || dlg;
         await tekan(/^Simpan$/i, 5000, dlg || document, 'Simpan');
         await sampai(() => !dlg || !document.contains(dlg) || !terlihat(dlg), 12000);
         const g = pesanGalat(); if (g) throw new Error('Penandatangan ditolak: ' + g);
