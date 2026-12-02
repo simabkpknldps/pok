@@ -76,10 +76,12 @@
         return teks;
     }
 
+    const semuaRows = () => (window.kgRowsSemua ? window.kgRowsSemua() : (window.kgAllRows || []));
+
     // Baris kandidat: kegiatan akun yang sama (524xxx) yang belum tercatat di SAKTI, yang diklik di urutan pertama.
     function kandidat(row) {
         const akun = K().akunDari(row.B);
-        const semua = (window.kgAllRows || []).filter(x => String(x.A) === String(row.A) || (K().akunDari(x.B) === akun && x.SAKTI !== 'sudah' && !/^\s*\(SPBy-\d+\)/i.test(x.C || '')));
+        const semua = semuaRows().filter(x => String(x.A) === String(row.A) || (K().akunDari(x.B) === akun && x.SAKTI !== 'sudah' && !/^\s*\(SPBy-\d+\)/i.test(x.C || '')));
         const uniq = []; const lihat = new Set();
         [row, ...semua].forEach(x => { if (!lihat.has(String(x.A))) { lihat.add(String(x.A)); uniq.push(x); } });
         const sama = (x) => String(x.C || '') === String(row.C || '');
@@ -87,12 +89,13 @@
         return uniq.map(x => ({ id: x.A, mak: x.B, uraian: x.C, pelaksana: x.D, tujuan: x.E, tglSt: x.F, mulai: x.G, selesai: x.H, jumlah: Number(x.M) || 0, dok: x.T, sama: sama(x) }));
     }
 
-    // Sama dengan "Salin Uraian" opsi 1 di halaman Kegiatan: surat tugas, tanggal ST, tujuan, nama pertama (+ dkk bila lebih dari satu baris).
-    function uraianOpsi1(row) {
-        const sama = (window.kgAllRows || []).filter(x => String(x.C || '') === String(row.C || ''));
-        const rows = sama.length ? sama : [row], f = rows[0];
-        const noST = String(f.C || '').split(')').pop().trim();
-        return 'Belanja barang untuk keperluan perjalanan dinas sesuai surat tugas nomor ' + noST + ' tanggal ' + String(f.F || '').slice(0, 10) + ' tujuan ' + (f.E || '') + ' an ' + (f.D || '') + (rows.length > 1 ? ' dkk' : '');
+    // Opsi 1 "Salin Uraian": surat tugas, tanggal ST, tujuan, nama pertama; " dkk" hanya bila lebih dari satu baris ikut.
+    function buatUraian(ikut, row) {
+        const f = ikut.length ? ikut[0] : row, c = ikut.length ? ikut[0].c : null;
+        const noST = String((c ? c.uraian : row.C) || '').split(')').pop().trim();
+        const tgl = String((c ? c.tglSt : row.F) || row.F || '').slice(0, 10), tuj = (c ? c.tujuan : row.E) || row.E || '';
+        const nama = String(ikut.length ? (ikut[0].nama || '') : row.D || '').toUpperCase();
+        return 'Belanja barang untuk keperluan perjalanan dinas sesuai surat tugas nomor ' + noST + ' tanggal ' + tgl + ' tujuan ' + tuj + ' an ' + nama + (ikut.length > 1 ? ' dkk' : '');
     }
     window.saktiKirimPerjadin = function (row) {
         const kit = K(); if (!kit) { alert('Modul SAKTI belum termuat. Muat ulang halaman.'); return; }
@@ -116,7 +119,8 @@
                     if (!d.noDok) throw new Error('Nomor dokumen DNPD tidak ditemukan di PDF. Pastikan file adalah DNP dari e-Perjadin.');
                     if (!d.orang.length) throw new Error('Daftar pejabat perjalanan dinas tidak terbaca di PDF.');
                     file = f; dnp = d;
-                    const m = cocokkan(d.orang, cands); peta = m;
+                    const idxSama = cands.map((c, i) => c.sama ? i : -1).filter(i => i >= 0), pool = idxSama.length ? idxSama : cands.map((c, i) => i);
+                    const m0 = cocokkan(d.orang, pool.map(i => cands[i])); peta = m0.map(v => v === null ? null : pool[v]);
                     tinjau();
                 } catch (err) { ket.style.color = '#b91c1c'; ket.textContent = 'Gagal: ' + (err.message || err); }
             };
@@ -128,12 +132,17 @@
                 <td style="padding:5px 4px"><b>${esc(o.nama)}</b><div style="font-size:11px;color:#64748b">NIP ${esc(o.nip)}</div></td>
                 <td style="padding:5px 4px;white-space:nowrap">${esc(o.mulai)}${o.selesai && o.selesai !== o.mulai ? ' s.d. ' + esc(o.selesai) : ''}</td>
                 <td style="padding:5px 4px;text-align:right;white-space:nowrap">${rp(o.jumlah)}</td>
-                <td style="padding:5px 4px"><select data-pilih style="max-width:230px;font-size:12px;padding:3px;border:1px solid #cbd5e1;border-radius:6px">${opsi(peta[i] === null ? -1 : peta[i])}</select><div data-diff style="font-size:11px;margin-top:3px"></div></td></tr>`).join('');
+                <td style="padding:5px 4px"><select data-pilih style="max-width:230px;font-size:12px;padding:3px;border:1px solid #cbd5e1;border-radius:6px">${opsi(peta[i] === null ? -1 : peta[i])}</select><div data-diff style="font-size:11px;margin-top:3px"></div></td>
+                <td style="padding:5px 4px"><button type="button" data-hapus title="Keluarkan dari pengiriman ini (data kegiatan tidak dihapus)" style="padding:3px 9px;border:0;border-radius:6px;background:#fee2e2;color:#b91c1c;cursor:pointer;font-size:12px">Hapus</button></td></tr>`).join('');
+            const terpakai = new Set(peta.filter(v => v !== null));
+            const ekstra = cands.map((c, i) => ({ c, i })).filter(e => e.c.sama && !terpakai.has(e.i)).map(e => `<tr data-ekstra style="border-top:1px solid #e2e8f0;background:#fffbeb;vertical-align:top">
+                <td style="padding:5px 4px;color:#92400e"><b>${esc(e.c.pelaksana)}</b><div style="font-size:11px">Satu ST di SiMAB, tidak ada di DNP: tidak ikut dikirim</div></td><td></td><td style="padding:5px 4px;text-align:right">${rp(e.c.jumlah)}</td><td style="padding:5px 4px;font-size:11px;color:#92400e">mis. sudah dibayar di periode lain</td>
+                <td style="padding:5px 4px"><button type="button" data-hapus style="padding:3px 9px;border:0;border-radius:6px;background:#fee2e2;color:#b91c1c;cursor:pointer;font-size:12px">Hapus</button></td></tr>`).join('');
             const x = k.isi(`<div style="font-weight:600;margin-bottom:4px">Periksa DNP</div>
                 <div style="font-size:13px;color:#334155">No. Dok <b>${esc(dnp.noDok)}</b> · ${esc(dnp.tanggal)} · ${dnp.orang.length} pejabat · Total <b>${rp(dnp.total)}</b></div>
-                <div style="overflow:auto;max-height:260px;margin-top:8px"><table style="width:100%;border-collapse:collapse;font-size:12.5px"><thead><tr style="text-align:left;color:#64748b"><th style="padding:3px 4px">Di DNP</th><th>Tanggal</th><th style="text-align:right">Jumlah</th><th style="padding:3px 4px">Baris di SiMAB</th></tr></thead><tbody>${baris}</tbody></table></div>
-                <label style="display:block;margin-top:8px;font-size:12px;color:#475569">Uraian di SAKTI (opsi 1 Salin Uraian SiMAB, bisa diubah)</label>
-                <textarea id="pj-uraian" rows="3" style="width:100%;box-sizing:border-box;padding:6px 8px;border:1px solid #cbd5e1;border-radius:6px;font-size:13px">${esc(uraianOpsi1(row))}</textarea>
+                <div style="overflow:auto;max-height:260px;margin-top:8px"><table style="width:100%;border-collapse:collapse;font-size:12.5px"><thead><tr style="text-align:left;color:#64748b"><th style="padding:3px 4px">Di DNP</th><th>Tanggal</th><th style="text-align:right">Jumlah</th><th style="padding:3px 4px">Baris di SiMAB</th><th></th></tr></thead><tbody>${baris}${ekstra}</tbody></table></div>
+                <label style="display:block;margin-top:8px;font-size:12px;color:#475569">Uraian di SAKTI (opsi 1 Salin Uraian SiMAB; menyesuaikan otomatis bila baris dihapus, bisa diubah)</label>
+                <textarea id="pj-uraian" rows="3" style="width:100%;box-sizing:border-box;padding:6px 8px;border:1px solid #cbd5e1;border-radius:6px;font-size:13px">${esc(buatUraian([], row))}</textarea>
                 <div style="margin-top:8px;font-size:13px">Jenis Perintah Bayar:
                     <label style="margin-left:8px"><input type="radio" name="pjj" value="UP" ${j === 'UP' ? 'checked' : ''}> UP</label>
                     <label style="margin-left:8px"><input type="radio" name="pjj" value="TUP" ${j === 'TUP' ? 'checked' : ''}> TUP</label></div>
@@ -142,6 +151,7 @@
                 <div style="font-size:11px;color:#64748b;margin-top:4px">DNP juga diunggah sebagai dokumen semua baris yang ikut (menggantikan dokumen lama bila ada). Status berubah <b>Terbayar</b> dan ditandai SAKTI setelah tersimpan di SAKTI.</div>
                 ${tbl('kirim', 'Unggah & kirim ke SAKTI')}${tbl('ulang', 'Ganti file')}${tbl('batal', 'Batal')}`);
             const pilihan = () => [...x.querySelectorAll('tr[data-i]')].map(tr => { const v = +tr.querySelector('[data-pilih]').value; return { o: dnp.orang[+tr.dataset.i], c: v >= 0 ? cands[v] : null, tr }; });
+            let uraianDiubah = false; x.querySelector('#pj-uraian').addEventListener('input', () => { uraianDiubah = true; });
             const hitung = () => {
                 const ps = pilihan(); const pakai = {}; let dobel = false, tanpa = 0, jml = 0;
                 ps.forEach(p => {
@@ -160,9 +170,12 @@
                 if (tanpa) w.push(tanpa + ' pejabat belum punya baris di SiMAB; tambahkan dulu kegiatannya, atau lanjutkan hanya bila memang disengaja.');
                 if (jml !== dnp.total && !tanpa) w.push('Jumlah baris terpilih (' + rp(jml) + ') berbeda dari total DNP (' + rp(dnp.total) + ').');
                 x.querySelector('#pj-peringatan').innerHTML = w.map(esc).join('<br>');
+                if (!uraianDiubah) x.querySelector('#pj-uraian').value = buatUraian(ps.filter(p => p.c).map(p => ({ c: p.c, nama: x.querySelector('#pj-sesuai') && x.querySelector('#pj-sesuai').checked ? p.o.nama : p.c.pelaksana })), row);
                 return { ps, dobel, tanpa };
             };
-            x.querySelectorAll('[data-pilih]').forEach(s => s.onchange = hitung); hitung();
+            x.querySelectorAll('[data-pilih]').forEach(s => s.onchange = hitung);
+            x.querySelectorAll('[data-hapus]').forEach(b => b.onclick = () => { b.closest('tr').remove(); hitung(); });
+            x.querySelector('#pj-sesuai').onchange = hitung; hitung();
             x.querySelector('[data-a=batal]').onclick = () => k.tutup();
             x.querySelector('[data-a=ulang]').onclick = () => { dnp = null; file = null; awal(); };
             x.querySelector('[data-a=kirim]').onclick = async () => {
@@ -189,13 +202,13 @@
                     const pertama = ikut[0].c, link = await window.kuitansiUnggah(file, { id: pertama.id, uraian: urai });
                     const lain = ikut.slice(1).map(p => p.c.id);
                     if (lain.length) { const { error } = await sb.from('kegiatan').update({ dokumen_link: link }).in('id', lain); if (error) throw new Error(error.message); }
-                    (window.kgAllRows || []).forEach(r => { if (ikut.some(p => String(p.c.id) === String(r.A))) r.T = link; });
+                    semuaRows().forEach(r => { if (ikut.some(p => String(p.c.id) === String(r.A))) r.T = link; });
                 } catch (e) { k.isi(`<div style="font-weight:600;color:#b91c1c;margin-bottom:6px">Gagal menyiapkan data</div><div style="color:#334155">${esc(e.message || e)}</div>${tbl('tutup', 'Tutup')}`).querySelector('[data-a=tutup]').onclick = () => k.tutup(); return; }
                 k.tutup();
                 const total = tanpa ? dnp.total : ikut.reduce((a, p) => a + p.o.jumlah, 0);
                 kirimKegiatan({ id: ikut[0].c.id, mak: ikut[0].c.mak, uraian: urai, pelaksana: '', jenis, jumlah: total,
                     perjadin: { noDok: dnp.noDok, total: dnp.total },
-                    rincian: ikut.map(p => ({ id: p.c.id, mak: p.c.mak, jumlah: p.o.jumlah, uraian: urai })) });
+                    rincian: ikut.map(p => ({ id: p.c.id, mak: p.c.mak, jumlah: p.o.jumlah, uraian: p.c.uraian })) });
             };
         };
         awal();
