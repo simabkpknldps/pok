@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <title>SiMAB Cek Kegiatan</title>
+    <style>
+        body {
+            width: 280px;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            margin: 0;
+            padding: 16px;
+            color: #1e293b;
+        }
+        h1 { font-size: 14px; margin: 0 0 4px; display: flex; align-items: center; gap: 6px; }
+        p.desc { font-size: 11.5px; color: #64748b; margin: 0 0 14px; line-height: 1.4; }
+        label { display: block; font-size: 11px; font-weight: 600; color: #64748b; margin-bottom: 4px; }
+        input {
+            width: 100%; box-sizing: border-box; padding: 8px 10px; margin-bottom: 10px;
+            border: 1px solid #cbd5e1; border-radius: 8px; font-size: 13px;
+        }
+        button {
+            width: 100%; padding: 9px; border: none; border-radius: 8px;
+            font-size: 13px; font-weight: 600; cursor: pointer;
+        }
+        #btnLogin { background: #0284c7; color: white; }
+        #btnLogin:disabled { background: #94a3b8; cursor: not-allowed; }
+        #btnLogout { background: #fef2f2; color: #dc2626; }
+        #btnRefresh { background: #f0f9ff; color: #0369a1; margin-top: 8px; }
+        #msg { font-size: 11.5px; margin-top: 8px; min-height: 14px; }
+        #msg.error { color: #dc2626; }
+        #msg.success { color: #15803d; }
+        #loggedInBox { display: none; }
+        #loggedInBox .nip { font-size: 13px; font-weight: 600; margin-bottom: 4px; }
+        #loggedInBox .kantor-info { font-size: 11.5px; color: #64748b; margin-bottom: 10px; }
+        #loginBox { display: block; }
+    </style>
+</head>
+<body>
+    <h1>🛡️ SiMAB Cek Kegiatan</h1>
+    <p class="desc">Cek Nomor ST di Perjadin Nasional terhadap database SiMAB, langsung dari tiap baris tabel.</p>
+
+    <div id="loginBox">
+        <label>NIP</label>
+        <input id="inpNip" type="text" inputmode="numeric" placeholder="18 digit NIP">
+        <label>Password</label>
+        <input id="inpPassword" type="password" placeholder="Password SiMAB">
+        <button id="btnLogin">Login</button>
+    </div>
+
+    <div id="loggedInBox">
+        <p class="nip">✅ Login sebagai <span id="loggedInNip"></span></p>
+        <p class="kantor-info">Satker: <strong id="loggedInKantor"></strong></p>
+        <label>Tahun Anggaran (dipakai filter data)</label>
+        <input id="inpTahun" type="number" min="2020" max="2100">
+        <button id="btnSimpanTahun" style="background:#0071E3;color:#fff;margin-bottom:8px;">Simpan Tahun</button>
+        <button id="btnLogout">Logout</button>
+        <button id="btnRefresh">Refresh Data Kegiatan</button>
+    </div>
+
+    <div id="msg"></div>
+
+    <script src="popup.js"></script>
+</body>
+</html>

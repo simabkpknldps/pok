@@ -1,0 +1,57 @@
+{
+  "manifest_version": 3,
+  "name": "SiMAB Cek Kegiatan (Perjadin Nasional)",
+  "version": "1.1.0",
+  "description": "Cek tiap baris di satu.kemenkeu.go.id (Perjadin Nasional) apakah Nomor ST-nya sudah tercatat di SiMAB, dan kirim ST yang belum ada ke SiMAB lewat tombol Kirim ke SiMAB.",
+  "icons": {
+    "16": "icons/icon-16.png",
+    "48": "icons/icon-48.png",
+    "128": "icons/icon-128.png"
+  },
+  "action": {
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "icons/icon-16.png",
+      "48": "icons/icon-48.png",
+      "128": "icons/icon-128.png"
+    }
+  },
+  "background": {
+    "service_worker": "background.js"
+  },
+  "permissions": [
+    "storage"
+  ],
+  "host_permissions": [
+    "https://satu.kemenkeu.go.id/*",
+    "https://*.kemenkeu.go.id/*",
+    "https://iqedxrjcosorjwsawowk.supabase.co/*",
+    "https://script.google.com/*",
+    "https://script.googleusercontent.com/*"
+  ],
+  "content_scripts": [
+    {
+      "matches": [
+        "https://satu.kemenkeu.go.id/perjadin2/*"
+      ],
+      "js": [
+        "hook.js"
+      ],
+      "run_at": "document_start",
+      "world": "MAIN"
+    },
+    {
+      "matches": [
+        "https://satu.kemenkeu.go.id/perjadin2/*"
+      ],
+      "js": [
+        "kirim.js",
+        "content.js"
+      ],
+      "css": [
+        "content.css"
+      ],
+      "run_at": "document_idle"
+    }
+  ]
+}

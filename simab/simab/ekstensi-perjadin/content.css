@@ -1,0 +1,4 @@
+/* File ini sengaja dikosongkan — styling kolom Status SiMAB sekarang
+   ditulis langsung lewat JS (content.js -> setStatusCell), supaya lebih
+   mudah beradaptasi dgn struktur tabel asli yg elemen HTML-nya beda-beda
+   (th/td) tanpa perlu selector CSS yg rapuh. */
