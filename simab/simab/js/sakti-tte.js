@@ -1,7 +1,7 @@
 /**
  * TTE otomatis DNP perjalanan dinas lewat Satu Kemenkeu (Nadine > TTE Eksternal).
  *  - stempelNomorSt(): menambah teks nomor ST di kanan atas halaman 1 DNP (pdf-lib).
- *  - sudahTte(): deteksi DNP yang sudah ber-TTE dari teksnya.
+ *  - punyaDS(): deteksi tanda tangan digital (DS) di PDF; tulisan "Ditandatangani secara elektronik" ada di semua DNP jadi tidak dipakai.
  *  - jalankan(): kirim perintah ke ekstensi SAKTI (tab Satu Kemenkeu) dan menunggu PDF hasil TTE.
  * PIN TTE hanya dipegang di memori halaman dan dikirim ke ekstensi; tidak disimpan di mana pun.
  */
@@ -29,7 +29,14 @@
         hal.drawText(noSt, { x: width - lebar - Math.max(36, width * 0.06), y: height - Math.max(30, height * 0.05), size: ukuran, font, color: L.rgb(0.07, 0.45, 0.78) });
         return await doc.save();
     }
-    const sudahTte = (teks) => /ditandatangani\s+secara\s+elektronik/i.test(String(teks || ''));
+    // Tulisan "Ditandatangani secara elektronik" sudah ada di semua DNP (hanya penanda tempat), jadi yang dicek adalah
+    // tanda tangan digital (DS) sungguhan: kamus tanda tangan PDF memuat /ByteRange dan /Contents (tidak pernah dalam object stream).
+    function punyaDS(buf) {
+        const u = buf instanceof Uint8Array ? buf : new Uint8Array(buf);
+        let t = ''; for (let i = 0; i < u.length; i += 0x8000) t += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000));
+        return /\/ByteRange\s*\[\s*\d+\s+\d+\s+\d+\s+\d+\s*\]/.test(t) && /\/Contents\s*</.test(t);
+    }
+    const sudahTte = punyaDS;
     const ambilNoSt = (t) => { const m = String(t || '').match(/ST\s*-\s*\d+\s*\/\s*[A-Za-z0-9.]+\s*\/\s*\d{4}/i); return m ? m[0].replace(/\s+/g, '') : ''; };
 
     const keB64 = (u8) => { let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s); };
@@ -59,5 +66,5 @@
             window.postMessage({ simabCmd: 'tte-dnp', reqId, job }, location.origin);
         });
     }
-    window.saktiTte = { stempelNomorSt, sudahTte, ambilNoSt, jalankan };
+    window.saktiTte = { stempelNomorSt, sudahTte, punyaDS, ambilNoSt, jalankan };
 })();
