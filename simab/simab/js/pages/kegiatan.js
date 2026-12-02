@@ -14,6 +14,8 @@
 
 let kgCurrentTableRowsData = [];
 let kgSdByMak = {};      // kode MAK -> 'RM' / 'PNBP' (dari tabel pok)
+// Jenis pembayaran di SAKTI: UP (akhir: SPM GUP / GUP Nihil), TUP (akhir: SPM TUP Nihil), LS (SPM LS), KKP (GUP KKP)
+const KG_JENIS_BAYAR = ['UP', 'TUP', 'LS', 'KKP'];
 let kgJbFilter = 'ALL';  // filter jenis bayar: ALL / UP / TUP / NONE (belum ditandai)
 let kgSdFilter = 'ALL';  // filter sumber dana: ALL / RM / PNBP
 window.kgRowsSemua = () => kgAllRows;   // dipakai modul lain (let tidak otomatis jadi properti window)
@@ -423,7 +425,7 @@ async function kgLoadData(forceRefresh) {
             I: d.tgl_lpt || '', J: d.tgl_bayar || '',
             M: Number(d.jumlah) || 0, N: d.user || '', O: d.tgl_rekam || '',
             P: d.status || '', Q: d.tgl_sp2d || '', R: d.nomor_spm || '',
-            T: d.dokumen_link || '', U: d.spby_link || '', S: d.st_link || '', SAKTI: d.sakti_status || '', JB: d.jenis_bayar === 'UP' || d.jenis_bayar === 'TUP' ? d.jenis_bayar : '',
+            T: d.dokumen_link || '', U: d.spby_link || '', S: d.st_link || '', SAKTI: d.sakti_status || '', JB: KG_JENIS_BAYAR.includes(d.jenis_bayar) ? d.jenis_bayar : '',
             KANTOR: d.kantor_id || '', TAHUN: d.tahun || null, PERBANTUAN: d.perbantuan === true
         }));
 
@@ -1632,11 +1634,13 @@ function kgShowSP2DPopup(tr) {
         <label class="${kgLabelClass}">Sumber dana (hanya baris yang tampil yang disimpan)</label>
         <div id="kg-sp2dSd" class="flex gap-2"></div>
         <div id="kg-sp2dSdInfo" class="text-xs text-slate-500"></div>
-        <label class="${kgLabelClass}">Jenis bayar SPM ini (satu SPM sebaiknya satu jenis)</label>
+        <label class="${kgLabelClass}">Jenis bayar SPM ini (UP: GUP / GUP Nihil, TUP: TUP Nihil, LS: SPM LS, KKP: GUP KKP)</label>
         <div id="kg-sp2dJb" class="flex gap-4 text-sm">
             <label><input type="radio" name="kg-sp2dJbPilih" value="ALL" checked> Semua</label>
             <label><input type="radio" name="kg-sp2dJbPilih" value="UP"> UP</label>
             <label><input type="radio" name="kg-sp2dJbPilih" value="TUP"> TUP</label>
+            <label><input type="radio" name="kg-sp2dJbPilih" value="LS"> LS</label>
+            <label><input type="radio" name="kg-sp2dJbPilih" value="KKP"> KKP</label>
         </div>
         <div id="kg-sp2dJbInfo" class="text-xs text-slate-500"></div>
         <label class="${kgLabelClass}">Cari di tabel</label>
@@ -2520,6 +2524,8 @@ function kgUbahJenisBayar(tr) {
         <div class="flex gap-4 justify-center py-2 text-sm">
             <label><input type="radio" name="kg-jbPilih" value="UP" ${row.JB === 'UP' ? 'checked' : ''}> UP</label>
             <label><input type="radio" name="kg-jbPilih" value="TUP" ${row.JB === 'TUP' ? 'checked' : ''}> TUP</label>
+            <label><input type="radio" name="kg-jbPilih" value="LS" ${row.JB === 'LS' ? 'checked' : ''}> LS</label>
+            <label><input type="radio" name="kg-jbPilih" value="KKP" ${row.JB === 'KKP' ? 'checked' : ''}> KKP</label>
             <label><input type="radio" name="kg-jbPilih" value="" ${!row.JB ? 'checked' : ''}> Belum ditandai</label>
         </div>
         <label class="text-xs text-slate-600 flex items-start gap-2"><input type="checkbox" id="kg-jbSemua" ${grup.length > 1 ? '' : 'disabled'}>
