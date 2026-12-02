@@ -74,10 +74,8 @@
             const lama = container.querySelector('#dash-tgl-penting'); if (lama) lama.remove();
             const wrap = document.createElement('div'); wrap.innerHTML = bangun(items, hariIni);
             const el = wrap.firstElementChild;
-            const pertama = container.firstElementChild;
-            const cari = pertama && pertama.querySelector('#dash-globalSearchBox') ? pertama : null;
-            if (cari) cari.insertAdjacentElement('afterend', el); else container.prepend(el);
-            el.style.marginTop = '1rem';
+            container.prepend(el);   // paling atas dashboard
+            el.style.marginBottom = '1rem';
             el.onclick = () => { if (typeof navigate === 'function') navigate('info'); };
         } catch (e) { /* strip bersifat tambahan: gagal tidak mengganggu dashboard */ }
     };
