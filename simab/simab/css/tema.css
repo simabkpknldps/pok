@@ -294,3 +294,27 @@ html[data-tema="linux"] .kg-menu .kg-mi:hover { background: #F0EEEC !important; 
 html[data-tema="linux"] #tema-kotak { border-radius: 14px; }
 html[data-tema="linux"] [aria-label="Dashboard Pimpinan"] { background: #E9E7E4 !important; }
 html[data-tema="linux"] [aria-label="Dashboard Pimpinan"] [style*="background:#0071e3"] { background: #E95420 !important; }
+
+/* ===== Popup (kotak dialog) mengikuti tema: Lupa password / keamanan akun (#ak-box) dan Kirim ke SAKTI (#sk-kirim) ===== */
+html[data-tema="teal"], html[data-tema="senja"], html[data-tema="samudra"] { --modal-bg: rgba(255,255,255,0.94); }
+html[data-tema] #ak-box, html[data-tema] #sk-kirim > div { background: var(--modal-bg, var(--panel-bg)) !important; color: var(--label) !important; border: 1px solid var(--panel-border); backdrop-filter: none; }
+html[data-tema] #ak-box h3, html[data-tema] #ak-box label, html[data-tema] #ak-box p.s { color: var(--label); }
+html[data-tema] #ak-box p.s, html[data-tema] #ak-box label { color: var(--label-secondary); }
+html[data-tema] #ak-box input { background: #fff; color: #000; border-color: var(--divider); }
+html[data-tema] #ak-box input:focus { outline-color: var(--ios-blue); }
+html[data-tema] #ak-box .b, html[data-tema] #ak-box .stp { background: var(--ios-blue); }
+html[data-tema] #ak-box .stp { background: none; color: var(--ios-blue); }
+html[data-tema] #ak-box .b2 { background: var(--ios-blue-tint); color: var(--label); }
+html[data-tema] #sk-kirim button[data-a]:not([data-a=tutup]):not([data-a=batal]) { background: var(--ios-blue) !important; color: #fff !important; }
+html[data-tema] #sk-kirim button[data-a=tutup], html[data-tema] #sk-kirim button[data-a=batal] { background: var(--ios-blue-tint) !important; color: var(--label) !important; }
+html[data-tema="pixel"] #ak-box, html[data-tema="pixel"] #sk-kirim > div { border: 3px solid #1A1C2C; box-shadow: 6px 6px 0 #1A1C2C; border-radius: 0; font-family: var(--sf); }
+html[data-tema="pixel"] #ak-box *, html[data-tema="pixel"] #sk-kirim > div button { border-radius: 0 !important; }
+html[data-tema="win95"] #ak-box, html[data-tema="win95"] #sk-kirim > div { border: 1px solid #000; box-shadow: var(--w95-raised); font-family: var(--sf); }
+html[data-tema="win95"] #ak-box .b, html[data-tema="win95"] #ak-box .b2,
+html[data-tema="win95"] #sk-kirim button[data-a] { background: #C0C0C0 !important; color: #000 !important; border: 1px solid #000 !important; box-shadow: var(--w95-raised); }
+html[data-tema="win95"] #ak-box input { box-shadow: var(--w95-sunken); border: 1px solid #808080; }
+html[data-tema="xp"] #ak-box, html[data-tema="xp"] #sk-kirim > div { border: 2px solid #0A3CA0; border-radius: 8px; box-shadow: 0 8px 24px rgba(0,0,0,.35); }
+html[data-tema="linux"] #ak-box, html[data-tema="linux"] #sk-kirim > div { border-radius: 10px; }
+html[data-tema] body > div.fixed.inset-0 > div.bg-white { background: var(--modal-bg, var(--panel-bg)) !important; border: 1px solid var(--panel-border); }
+html[data-tema="win95"] body > div.fixed.inset-0 > div.bg-white { border: 1px solid #000; box-shadow: var(--w95-raised); }
+html[data-tema="pixel"] body > div.fixed.inset-0 > div.bg-white { border: 3px solid #1A1C2C; box-shadow: 6px 6px 0 #1A1C2C; }
