@@ -17,7 +17,7 @@
         if (e.source === window && m && m.simabCmd === 'ping-sakti') {      // klik penanda status di SiMAB: perbarui seketika
             kirim(); window.postMessage({ simab: 'sakti-ack', cmd: 'ping-sakti', reqId: m.reqId, ok: true }, location.origin); return;
         }
-        if (e.source !== window || !m || !/^((kirim|lanjut|fokus)-sakti|reload-ekstensi)$/.test(m.simabCmd || '')) return;
+        if (e.source !== window || !m || !/^((kirim|lanjut|fokus)-sakti|reload-ekstensi|tte-dnp)$/.test(m.simabCmd || '')) return;
         try {
             chrome.runtime.sendMessage({ type: m.simabCmd, job: m.job, reqId: m.reqId }, (r) => {
                 const gagal = chrome.runtime.lastError;
@@ -25,5 +25,6 @@
             });
         } catch (err) { window.postMessage({ simab: 'sakti-ack', cmd: m.simabCmd, reqId: m.reqId, ok: false, pesan: 'Ekstensi dimuat ulang. Muat ulang halaman SiMAB (F5).' }, location.origin); }
     });
-    try { chrome.runtime.onMessage.addListener((msg) => { if (msg && msg.type === 'sakti-hasil') window.postMessage(Object.assign({}, msg, { simab: 'sakti-hasil' }), location.origin); }); } catch (e) { }
+    try { chrome.runtime.onMessage.addListener((msg) => { if (msg && msg.type === 'sakti-hasil') window.postMessage(Object.assign({}, msg, { simab: 'sakti-hasil' }), location.origin);
+        else if (msg && msg.type === 'tte-hasil') window.postMessage(Object.assign({}, msg, { simab: 'tte-hasil' }), location.origin); }); } catch (e) { }
 })();

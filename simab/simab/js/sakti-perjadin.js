@@ -118,11 +118,77 @@
                     const teks = await teksPdf(f), d = parseDnp(teks);
                     if (!d.noDok) throw new Error('Nomor dokumen DNPD tidak ditemukan di PDF. Pastikan file adalah DNP dari e-Perjadin.');
                     if (!d.orang.length) throw new Error('Daftar pejabat perjalanan dinas tidak terbaca di PDF.');
-                    file = f; dnp = d;
-                    const idxSama = cands.map((c, i) => c.sama ? i : -1).filter(i => i >= 0), pool = idxSama.length ? idxSama : cands.map((c, i) => i);
-                    const m0 = cocokkan(d.orang, pool.map(i => cands[i])); peta = m0.map(v => v === null ? null : pool[v]);
-                    tinjau();
+                    if (window.saktiTte && !window.saktiTte.sudahTte(teks)) { layarTte(f, d); return; }      // belum ber-TTE: tawarkan TTE otomatis
+                    setelahFile(f, d);
                 } catch (err) { ket.style.color = '#b91c1c'; ket.textContent = 'Gagal: ' + (err.message || err); }
+            };
+        };
+        const setelahFile = (f, d) => {
+            file = f; dnp = d;
+            const idxSama = cands.map((c, i) => c.sama ? i : -1).filter(i => i >= 0), pool = idxSama.length ? idxSama : cands.map((c, i) => i);
+            const m0 = cocokkan(d.orang, pool.map(i => cands[i])); peta = m0.map(v => v === null ? null : pool[v]);
+            tinjau();
+        };
+        async function ppkBawaan() {
+            try {
+                await waitSupabaseAuthReady();
+                let { data, error } = await sb.from('pejabat').select('ppk_nama').eq('kantor_id', getKantorAktif()).maybeSingle();
+                if (error && /kantor_id/i.test(error.message || '')) ({ data } = await sb.from('pejabat').select('ppk_nama').eq('id', 'main').maybeSingle());
+                return (data && data.ppk_nama) || '';
+            } catch (e) { return ''; }
+        }
+        // DNP belum ber-TTE: stempel nomor ST, TTE lewat Satu Kemenkeu (ekstensi), lalu lanjut seperti DNP yang diunggah manual.
+        const layarTte = (f, d, pesanGalat) => {
+            const T = window.saktiTte;
+            const stAwal = T.ambilNoSt(row.C) || cands.map(c => T.ambilNoSt(c.uraian)).find(Boolean) || '';
+            const x = k.isi(`<div style="font-weight:600;margin-bottom:4px">DNP ini belum ber-TTE</div>
+                <div style="font-size:13px;color:#334155">No. Dok <b>${esc(d.noDok)}</b> · ${d.orang.length} pejabat · Total <b>${rp(d.total)}</b></div>
+                ${pesanGalat ? `<div style="margin-top:8px;padding:8px;border-radius:8px;background:#fef2f2;color:#991b1b;font-size:12.5px">${esc(pesanGalat)}</div>` : ''}
+                <div style="margin-top:10px;font-size:13px;color:#334155">Pilih jalan: <b>TTE otomatis</b> (ekstensi mengerjakan langkah di Satu Kemenkeu: unggah, TTE, tambah PPK, unduh), atau <b>lanjut tanpa TTE</b> bila file yang diunggah sudah final / TTE dikerjakan manual.</div>
+                <label style="display:block;margin-top:10px;font-size:12px;color:#475569">Nomor ST (distempel di kanan atas halaman 1; nama dokumen jadi "DNP &lt;nomor ST&gt;")</label>
+                <input id="tt-st" type="text" value="${esc(stAwal)}" placeholder="ST-2162/KNL.1401/2026" style="width:100%;box-sizing:border-box;padding:6px 8px;border:1px solid #cbd5e1;border-radius:6px;font-size:13px">
+                <label style="display:block;margin-top:8px;font-size:12px;color:#475569">Nama PPK sebagai penandatangan (pegawai internal; bisa diubah)</label>
+                <input id="tt-ppk" type="text" placeholder="memuat dari Pengaturan > Pejabat..." style="width:100%;box-sizing:border-box;padding:6px 8px;border:1px solid #cbd5e1;border-radius:6px;font-size:13px">
+                <label style="display:block;margin-top:8px;font-size:12px;color:#475569">PIN TTE</label>
+                <input id="tt-pin" type="password" autocomplete="new-password" inputmode="numeric" style="width:100%;box-sizing:border-box;padding:6px 8px;border:1px solid #cbd5e1;border-radius:6px;font-size:13px">
+                <div style="font-size:11px;color:#64748b;margin-top:3px">PIN hanya dikirim ke ekstensi untuk proses ini. Tidak disimpan dan tidak dicatat di log. Bila PIN salah, proses berhenti dan tidak mencoba ulang sendiri.</div>
+                ${tbl('tte', 'TTE otomatis')}${tbl('tanpa', 'Lanjut tanpa TTE')}${tbl('ulang', 'Ganti file')}${tbl('batal', 'Batal')}`);
+            ppkBawaan().then(n => { const el = x.querySelector('#tt-ppk'); if (el && !el.value) { el.value = n; if (!n) el.placeholder = 'Ketik nama PPK persis seperti di Satu Kemenkeu'; } });
+            x.querySelector('[data-a=batal]').onclick = () => k.tutup();
+            x.querySelector('[data-a=ulang]').onclick = () => { dnp = null; file = null; awal(); };
+            x.querySelector('[data-a=tanpa]').onclick = () => setelahFile(f, d);
+            x.querySelector('[data-a=tte]').onclick = async () => {
+                const noSt = x.querySelector('#tt-st').value.replace(/\s+/g, ''), ppk = x.querySelector('#tt-ppk').value.trim(), pin = x.querySelector('#tt-pin').value;
+                if (!/^ST-\d+\/\S+\/\d{4}$/i.test(noSt)) { alert('Nomor ST belum benar. Contoh: ST-2162/KNL.1401/2026'); return; }
+                if (!ppk) { alert('Nama PPK belum diisi.'); return; }
+                if (!pin) { alert('PIN TTE belum diisi.'); return; }
+                if (!(window.saktiTte)) { alert('Modul TTE belum termuat. Muat ulang halaman.'); return; }
+                const baris = [];
+                const tampil = (judul, ekstra) => k.isi(`<div style="font-weight:600;margin-bottom:6px">${judul}</div><div style="font-size:12.5px;color:#475569;line-height:1.5">${baris.map(esc).join('<br>')}</div>${ekstra || ''}`);
+                const naik = (t) => { baris.push(t); tampil('TTE otomatis berjalan...', '<div style="margin-top:8px;font-size:11.5px;color:#64748b">Tab Satu Kemenkeu dibuka otomatis. Jangan menutup atau memakai tab itu sampai selesai; kembali ke SiMAB sendiri setelahnya.</div>'); };
+                try {
+                    naik('Menstempel nomor ' + noSt + ' di DNP...');
+                    const bytes = await T.stempelNomorSt(await f.arrayBuffer(), noSt);
+                    naik('Mengirim ke ekstensi...');
+                    const hasil = await T.jalankan({ pdf: bytes, noSt, ppk, pin }, naik);
+                    naik('Membaca hasil TTE...');
+                    const fb = new File([hasil.pdf], 'DNP ' + noSt.replace(/[\/\\]/g, '_') + ' TTE.pdf', { type: 'application/pdf' });
+                    const tb = await teksPdf(fb), db = parseDnp(tb);
+                    if (!db.noDok || !db.orang.length) throw new Error('PDF hasil TTE tidak terbaca sebagai DNP (nomor dokumen / daftar pejabat tidak ditemukan). Unduh manual dari Satu Kemenkeu lalu pakai "Ganti file".');
+                    if (db.noDok !== d.noDok) throw new Error('Nomor DNP di hasil TTE (' + db.noDok + ') berbeda dari DNP yang diunggah (' + d.noDok + ').');
+                    if (!T.sudahTte(tb) && !confirm('Hasil unduhan belum memuat tulisan "Ditandatangani secara elektronik". Tetap pakai file ini?')) { layarTte(f, d, 'Dibatalkan: hasil unduhan belum menampakkan tanda TTE.'); return; }
+                    setelahFile(fb, db);
+                } catch (err) {
+                    const log = err && err.log ? err.log : '';
+                    const y = k.isi(`<div style="font-weight:600;color:#b91c1c;margin-bottom:6px">TTE otomatis berhenti</div><div style="font-size:13px;color:#334155">${esc(err.message || err)}</div>
+                        ${log ? `<pre id="tt-log" style="margin-top:8px;max-height:170px;overflow:auto;background:#0f172a;color:#e2e8f0;padding:8px;border-radius:8px;font-size:11px;white-space:pre-wrap">${esc(log)}</pre>` : ''}
+                        <div style="font-size:11.5px;color:#64748b;margin-top:6px">Tab Satu Kemenkeu dibiarkan pada posisi terakhir. Bila langkah sebelumnya sudah jalan (mis. dokumen sudah terunggah), "Coba lagi" melanjutkan dari sana tanpa mengunggah ganda. Atau selesaikan manual lalu pakai "Ganti file".</div>
+                        ${tbl('lagi', 'Coba lagi')}${log ? tbl('salin', 'Salin log') : ''}${tbl('ulang', 'Ganti file')}${tbl('batal', 'Batal')}`);
+                    y.querySelector('[data-a=lagi]').onclick = () => layarTte(f, d);
+                    y.querySelector('[data-a=ulang]').onclick = () => { dnp = null; file = null; awal(); };
+                    y.querySelector('[data-a=batal]').onclick = () => k.tutup();
+                    const sl = y.querySelector('[data-a=salin]'); if (sl) sl.onclick = () => { try { navigator.clipboard.writeText(log).then(() => { sl.textContent = 'Tersalin'; }); } catch (e2) { const ta = y.querySelector('#tt-log'); const r = document.createRange(); r.selectNodeContents(ta); const se = getSelection(); se.removeAllRanges(); se.addRange(r); } };
+                }
             };
         };
         const tinjau = () => {
