@@ -18,3 +18,6 @@ Bila pencarian Wajib Pajak pada form Perintah Bayar tidak menemukan nama penyedi
 
 ## Perjalanan dinas, akun 524 (v0.8)
 Job dengan `perjadin: {noDok, total}` memakai alur lain (`jalankanPerjadin`): Rekam, dropdown Interkoneksi Non Bast = E Perjadin, popup "Uang Muka E-Perjadin" dibaca (semua halaman paginator) dan baris ber-No Dok yang sama dengan DNP dipilih lewat tombol Pilih (nilai dibandingkan dengan total DNP; bila beda/tidak ada, berhenti ragu dan bisa dilanjutkan). Isian form sesudah Pilih dicatat di log, Tanggal/Jenis diisi hanya bila kosong, Uraian diisi dari SiMAB (opsi 1), lalu Simpan form utama. SiMAB (js/sakti-perjadin.js) membaca DNP PDF, mencocokkan nama, menyesuaikan nilai, dan mengunggah DNP sebelum mengirim job.
+
+## Buka halaman Perintah Bayar otomatis (v0.8.4)
+Bila tab SAKTI sedang di halaman lain, runner membuka Mencatat Perintah Bayar sendiri sebelum merekam: menutup dialog yang tertinggal, membuka sidebar yang menciut, mengklik Pembayaran > RUH Pembayaran > Mencatat Perintah Bayar, dan bila menu tidak terlihat memakai kotak Pencarian Menu. Bila tetap gagal, log menampilkan menu yang terlihat untuk diagnosa.
