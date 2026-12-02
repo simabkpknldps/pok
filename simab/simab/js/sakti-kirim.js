@@ -4,7 +4,7 @@
  *  - window.saktiAutoKirim(data, el)   : dipakai Jarwo setelah kuitansi tersimpan.
  *  - window.saktiKirimDenganJenis(row) : dipakai tombol "Kirim ke SAKTI" di halaman Kegiatan.
  * Hasil: nomor SPBy dari SAKTI ditulis di awal uraian "(SPBy-1088) ..." dan sakti_status = 'sudah'.
- * Perjalanan dinas (akun 524) belum didukung: disimpan seperti biasa.
+ * Perjalanan dinas (akun 524): tidak otomatis; hanya lewat tombol "Kirim ke SAKTI" -> js/sakti-perjadin.js (unggah DNP, cocokkan, kirim lewat E-Perjadin).
  */
 (function () {
     // Kegiatan di bawah Program CD (selebihnya Program WA Dukungan Manajemen): 4796 KES, 4798 Pengelolaan Aset (DIPA 538065 TA 2026).
@@ -25,7 +25,8 @@
 
     const akunDari = (mak) => (String(mak || '').match(/\d{6}/) || [''])[0];
     const bisaKirim = (mak) => { const a = akunDari(mak); return !!a && !/^524/.test(a); };
-    window.saktiBisaKirim = bisaKirim;
+    const perjadin524 = (mak) => /^524/.test(akunDari(mak));
+    window.saktiBisaKirim = (mak) => !!akunDari(mak);
     const hariIni = () => new Date().toISOString().slice(0, 10);
 
     // Nama item dinormalkan. HARUS sama dengan nm di ekstensi-sakti/pilih.js.
@@ -80,6 +81,13 @@
         };
     }
 
+    // Perjalanan dinas (akun 524): data detail tidak dikirim; SAKTI mengambil dari dokumen E-Perjadin (No Dok DNP).
+    function buatJobPerjadin(d) {
+        const total = Math.round(Number(d.perjadin.total) || 0);
+        return { perjadin: { noDok: String(d.perjadin.noDok || '').trim(), total }, tanggal: hariIni(), jenis: d.jenis === 'TUP' ? 'TUP' : 'UP', uraian: String(d.uraian || '').replace(/^\s*\(SPBy-\d+\)\s*/i, '').trim(),
+            namaWP: '', details: [], jumlahTotal: total, jumlah: total, simpanAkhir: true };
+    }
+
     // ---- komunikasi dengan ekstensi ----
     let reqSeq = 0, aktifReq = null;
     const dengar = {};      // reqId -> fungsi(pesan)
@@ -101,11 +109,13 @@
     }
     const tbl = (c, t) => `<button type="button" data-a="${c}" style="padding:7px 14px;border-radius:9px;border:0;cursor:pointer;margin:6px 6px 0 0;${c === 'tutup' || c === 'batal' ? 'background:#e2e8f0;color:#334155' : 'background:#0284c7;color:#fff'}">${t}</button>`;
 
-    async function tulisHasil(daftar, spby) {
+    async function tulisHasil(daftar, spby, opsi) {
         const n = String(spby).replace(/\D/g, '');
         for (const r of daftar) {
             const dasar = String(r.uraian || '').replace(/^\s*\(SPBy-\d+\)\s*/i, '');
-            const { error } = await sb.from('kegiatan').update({ uraian: '(SPBy-' + n + ') ' + dasar, sakti_status: 'sudah', sakti_pada: new Date().toISOString() }).eq('id', r.id);
+            const isi = { uraian: '(SPBy-' + n + ') ' + dasar, sakti_status: 'sudah', sakti_pada: new Date().toISOString() };
+            if (opsi && opsi.tglBayar) { isi.tgl_bayar = opsi.tglBayar; isi.status = 'Terbayar'; }
+            const { error } = await sb.from('kegiatan').update(isi).eq('id', r.id);
             if (error) throw new Error(error.message);
         }
         if (window.kgLoadData) try { window.kgLoadData(true); } catch (_) { }
@@ -114,15 +124,17 @@
     // data: {id, mak, uraian, pelaksana, tglBayar, tglMulai, jumlah, jenis}
     function kirimKegiatan(d) {
         return new Promise((selesai) => {
-            if (!bisaKirim(d.mak)) { alert('Perjalanan dinas (akun 524) belum didukung untuk pencatatan otomatis ke SAKTI.'); return selesai({ status: 'tidak' }); }
+            const pj = !!d.perjadin;
+            if (!pj && !bisaKirim(d.mak)) { alert('Perjalanan dinas (akun 524) dikirim lewat menu aksi "Kirim ke SAKTI" di halaman Kegiatan.'); return selesai({ status: 'tidak' }); }
             if (!(window.saktiAktif && window.saktiAktif())) { alert('Sesi SAKTI tidak aktif. Buka dan login SAKTI di tab lain, lalu coba lagi.'); return selesai({ status: 'tidak' }); }
             if (aktifReq) { alert('Masih ada proses SAKTI yang berjalan.'); return selesai({ status: 'tidak' }); }
-            if ((d.rincian || []).some(r => akunDari(r.mak) !== akunDari(d.mak) || !bisaKirim(r.mak))) { alert('Semua detail dalam satu SPBy harus satu akun yang sama (dan bukan akun 524).'); return selesai({ status: 'tidak' }); }
+            if (!pj && (d.rincian || []).some(r => akunDari(r.mak) !== akunDari(d.mak) || !bisaKirim(r.mak))) { alert('Semua detail dalam satu SPBy harus satu akun yang sama (dan bukan akun 524).'); return selesai({ status: 'tidak' }); }
             const reqId = 'r' + Date.now() + '_' + (++reqSeq), k = kotak();
             aktifReq = reqId;
-            let job = buatJob(d);
+            let job = pj ? buatJobPerjadin(d) : buatJob(d);
             const rincian = (d.rincian && d.rincian.length) ? d.rincian : [{ id: d.id, mak: d.mak, jumlah: d.jumlah, uraian: d.uraian }];
             (async () => {   // petunjuk pemilihan detail COA dari POK SiMAB: sumber dana, nama detail, urutan kembar, lokasi
+                if (pj) return true;
                 try {
                     const hint = await Promise.all(rincian.map(r => petunjukDetail(r.mak)));
                     const sds = [...new Set(hint.map(h => h.sd).filter(Boolean))];
@@ -183,7 +195,7 @@
                     clearTimeout(batas);
                     try {
                         await waitSupabaseAuthReady();
-                        await tulisHasil(rincian.map(r => ({ id: r.id, uraian: r.uraian || d.uraian })), m.spby);
+                        await tulisHasil(rincian.map(r => ({ id: r.id, uraian: r.uraian || d.uraian })), m.spby, pj ? { tglBayar: job.tanggal } : null);
                         const x = k.isi(`<div style="font-weight:600;color:#166534;margin-bottom:6px">✅ Tercatat di SAKTI</div><div>No. Perintah Bayar: <b>${esc(m.nomor || '')}</b></div><div style="margin-top:4px">${rincian.length > 1 ? rincian.length + ' kegiatan dalam paket ini: uraian' : 'Uraian'} di SiMAB kini diawali <b>(${esc(m.spby)})</b> dan ditandai sudah di SAKTI.</div><div style="margin-top:8px;font-size:12px;color:#64748b">Potongan pajak (bila ada) diisi manual di SAKTI.</div>${tbl('tutup', 'Tutup')}`);
                         x.querySelector('[data-a=tutup]').onclick = () => { k.tutup(); akhiri({ status: 'sukses', spby: m.spby, nomor: m.nomor }); };
                     } catch (e) { galat('Tersimpan di SAKTI (' + (m.nomor || '?') + ') tetapi gagal memperbarui SiMAB: ' + (e.message || e) + '. Isi manual: (' + m.spby + ').'); }
@@ -200,7 +212,7 @@
     window.saktiAutoKirim = function (d, el) {
         if (!d || !pref.auto()) return;
         const info = (t) => { if (el) el.insertAdjacentHTML('beforeend', `<div style="font-size:12px;color:#64748b;margin-top:4px">${t}</div>`); };
-        if (!bisaKirim(d.mak)) return;
+        if (!bisaKirim(d.mak)) return;   // akun 524 tidak otomatis
         if (!(window.saktiAktif && window.saktiAktif())) { info('ℹ SAKTI tidak aktif: data hanya tersimpan di SiMAB. Kirim nanti lewat menu aksi "Kirim ke SAKTI" di halaman Kegiatan.'); return; }
         info('⏳ Mencatat ke SAKTI... ikuti jendela yang muncul.');
         kirimKegiatan(d).then(r => { if (r.status === 'sukses') info('✅ Tercatat di SAKTI sebagai ' + esc(r.spby) + '.'); else if (r.status === 'galat' || r.status === 'batal') info('⚠ Belum tercatat di SAKTI. Bisa dikirim lewat menu aksi "Kirim ke SAKTI".'); });
@@ -221,8 +233,8 @@
 
     // Tombol "Kirim ke SAKTI" di halaman Kegiatan: pilih UP/TUP lalu kirim (seluruh paket bila kegiatan ini bagian dari satu SPBy multi-detail)
     window.saktiKirimDenganJenis = async function (row) {
-        if (!bisaKirim(row.B)) { alert('Perjalanan dinas (akun 524) belum didukung untuk pencatatan otomatis ke SAKTI. Alurnya berbeda dan akan diatur terpisah.'); return; }
         if (!(window.saktiAktif && window.saktiAktif())) { alert('Sesi SAKTI tidak aktif. Buka dan login SAKTI di tab lain, lalu coba lagi.'); return; }
+        if (perjadin524(row.B)) { if (window.saktiKirimPerjadin) window.saktiKirimPerjadin(row); else alert('Modul perjalanan dinas belum termuat. Muat ulang halaman.'); return; }
         const paket = await muatPaket(row.A);
         if (paket && paket.some(r => r.sakti_status === 'sudah')) { alert('Sebagian kegiatan dalam paket SPBy ini sudah tercatat di SAKTI. Periksa dulu agar tidak tercatat dua kali.'); return; }
         if (paket && paket.some(r => akunDari(r.mak) !== akunDari(paket[0].mak))) { alert('Paket ini berisi akun berbeda; kirim manual.'); return; }
@@ -260,9 +272,10 @@
                 <span>Jenis Perintah Bayar bawaan:</span>
                 <select id="cs-saktiJenis" class="border border-slate-300 rounded-lg px-2 py-1"><option value="UP" ${pref.jenis() === 'UP' ? 'selected' : ''}>UP</option><option value="TUP" ${pref.jenis() === 'TUP' ? 'selected' : ''}>TUP</option></select>
             </div>
-            <p class="text-xs text-slate-500">Perjalanan dinas (akun 524) belum ikut pencatatan otomatis; disimpan seperti biasa.</p>`;
+            <p class="text-xs text-slate-500">Perjalanan dinas (akun 524) tidak dicatat otomatis: kirim lewat menu aksi "Kirim ke SAKTI" (unggah DNP dulu).</p>`;
         box.querySelector('#cs-saktiAuto').onchange = (e) => pref.setAuto(e.target.checked);
         box.querySelector('#cs-saktiJenis').onchange = (e) => pref.setJenis(e.target.value);
     };
     window.__saktiBuatJob = buatJob;
+    window.__saktiKit = { kotak, tbl, esc, hariIni, akunDari, kirimKegiatan, pref };
 })();

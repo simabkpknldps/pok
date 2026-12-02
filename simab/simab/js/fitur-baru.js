@@ -21,6 +21,7 @@ const FITUR_POPUP = {
 
 // Terbaru paling atas. untuk: 'semua' | 'admin' (admin kantor & superadmin)
 const FITUR_UPDATE = [
+    { id: 'u-2026-12-03-perjadin-sakti', tanggal: '2026-12-03', untuk: 'semua', judul: 'Perjalanan dinas (akun 524) bisa dikirim ke SAKTI', isi: 'Di daftar kegiatan, menu Kirim ke SAKTI untuk akun 524 membuka popup unggah DNP. SiMAB membaca nomor dokumen DNPD dan nilai tiap pejabat, mencocokkannya dengan data kegiatan, menyesuaikan selisih nama/jumlah/tanggal, mengunggah DNP ke semua baris, lalu ekstensi merekam lewat Interkoneksi Non Bast > E-Perjadin. Setelah tersimpan, status menjadi Terbayar dan bertanda SAKTI. Perbarui ekstensi SAKTI ke 0.8.0 di menu Add-on.' },
     { id: 'u-2026-12-02-tema-xp-linux', tanggal: '2026-12-02', untuk: 'semua', judul: 'Tema Windows XP dan Linux', isi: 'Dua tema baru: Windows XP (Luna) dan Linux gaya Ubuntu. Pilih lewat ikon palet di header.' },
     { id: 'u-2026-12-02-tema-win95', tanggal: '2026-12-02', untuk: 'semua', judul: 'Tema Windows 95', isi: 'Tersedia tema Windows 95. Pilih lewat ikon palet di header.' },
     { id: 'u-2026-12-02-tema-pixel', tanggal: '2026-12-02', untuk: 'semua', judul: 'Tema Pixel dan tema di halaman login', isi: 'Tersedia tema Pixel (retro 8-bit). Halaman login dan Dashboard Pimpinan kini ikut tema yang dipilih lewat ikon palet di header.' },

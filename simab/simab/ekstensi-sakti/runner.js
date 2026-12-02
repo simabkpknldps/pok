@@ -199,6 +199,136 @@
         return f.inp.value + (sisa ? ' | Sisa Pagu: ' + sisa.inp.value : '');
     }
 
+    // Tekan Simpan di form utama lalu baca No. Perintah Bayar baru (dipakai alur biasa dan alur perjalanan dinas).
+    async function simpanFormUtama() {
+                if ([...document.querySelectorAll('.ui-dialog')].some(terlihat)) throw new Error('Masih ada dialog terbuka; tutup dulu.');
+                const pola = /\d{5}\/PB\/\d+\/\d{4}/g;
+                const ambil = () => new Set((document.body.innerText.match(pola) || []));
+                const sebelum = ambil();
+                catat('  nomor yang sudah ada sebelum Simpan: ' + sebelum.size);
+                const b = [...document.querySelectorAll('button')].filter(terlihat).filter(x => !x.closest('.ui-dialog') && /^\s*Simpan\s*$/i.test(x.textContent) && !x.disabled).pop();
+                if (!b) throw new Error('Tombol Simpan form utama tidak ditemukan/nonaktif.');
+                klik(b);
+                let baru = null;
+                for (let i = 0; i < 20 && !baru; i++) {
+                    await tunggu(700);
+                    const dlg = [...document.querySelectorAll('.ui-dialog')].filter(terlihat);
+                    if (dlg.length) {
+                        const top = dlg[dlg.length - 1], tk = [...top.querySelectorAll('button')].filter(terlihat);
+                        const ya = tk.find(x => /^\s*(ya|yes|ok|oke|lanjut|simpan)\s*$/i.test(x.textContent) && !x.disabled);
+                        if (ya && /simpan|yakin|konfirmasi/i.test(top.textContent) && !/Pendetailan|Akun Belanja/i.test(top.textContent)) { catat('  konfirmasi: "' + bersih(top.textContent, 100) + '" -> klik ' + bersih(ya.textContent, 15)); klik(ya); await tunggu(1500); continue; }
+                    }
+                    if (dlg.length) { catat('  dialog muncul: ' + bersih(dlg[dlg.length - 1].textContent, 160) + ' | tombol: ' + [...dlg[dlg.length - 1].querySelectorAll('button')].filter(terlihat).map(x => bersih(x.textContent, 20)).join(', ')); throw new Error('Ada dialog konfirmasi setelah Simpan. Berhenti; kirim tangkapan layar.'); }
+                    const msg = [...document.querySelectorAll('.ui-growl-message, .ui-toast-message, .ui-messages, [class*="toast"]')].filter(terlihat).map(x => bersih(x.textContent, 120)).filter(Boolean);
+                    if (msg.length && i % 3 === 0) catat('  pesan SAKTI: ' + msg.join(' | '));
+                    baru = [...ambil()].find(n => !sebelum.has(n)) || null;
+                    if (!baru && i === 8) { const c = [...document.querySelectorAll('button')].filter(terlihat).find(x => !x.closest('.ui-dialog') && /^\s*Cari\s*$/i.test(x.textContent)); if (c) { catat('  menekan Cari untuk menyegarkan daftar'); klik(c); } }
+                }
+                if (!baru) throw new Error('Nomor Perintah Bayar baru tidak terdeteksi. Periksa SAKTI (mungkin sudah tersimpan).');
+                const spby = 'SPBy-' + parseInt(baru.slice(0, 5), 10);
+                self.__skHasil = { nomor: baru, spby };
+                catat('  nomor baru: ' + baru + '  =>  ' + spby);
+                return spby;
+    }
+
+
+    // ===== Perjalanan dinas (akun 524): Interkoneksi Non Bast = E Perjadin, pilih No Dok (DNPD) dari popup, uraian, simpan =====
+    const normDok = (t) => String(t || '').toUpperCase().replace(/[^A-Z0-9\/]/g, '');
+    const angka = (t) => String(t || '').replace(/,\d{1,2}$/, '').replace(/\D/g, '');
+    function snapshotForm(root) {
+        const teks = kumpulTeks(root);
+        return [...root.querySelectorAll('input, textarea, p-dropdown')].filter(terlihat).filter(e => !e.closest('.ui-paginator') && !(e.tagName === 'INPUT' && e.closest('p-dropdown'))).map(e => {
+            const i = e.matches('p-dropdown') ? (e.querySelector('input') || e) : e;
+            const v = e.matches('p-dropdown') ? bersih((e.querySelector('.ui-dropdown-label') || e).textContent, 40) : bersih(i.value, 40);
+            return '   · ' + bersih(labelGeo(i, teks) || '?', 32) + ' = "' + v + '"' + ((i.disabled || i.readOnly) ? ' [terkunci]' : '');
+        }).slice(0, 30);
+    }
+    async function pilihDokPerjadin(job) {
+        const dlg = await sampai(() => dialogDengan(/E-?\s*Perjadin|Uang Muka/i), 8000);
+        if (!dlg) throw new Error('Popup Uang Muka E-Perjadin tidak terbuka setelah memilih Interkoneksi.');
+        const target = normDok(job.perjadin.noDok), total = angka(job.perjadin.total);
+        const kolomJml = [...dlg.querySelectorAll('thead th')].findIndex(th => /jumlah/i.test(th.textContent));
+        const nilaiBaris = (o) => { const c = kolomJml >= 0 ? o.c[kolomJml] : ''; if (c && /\d/.test(c)) return c; return o.c.find(x => /^(Rp\.?\s*)?\d{1,3}(\.\d{3})+(,\d{1,2})?$/.test(x)) || ''; };
+        const bacaHalaman = () => [...dlg.querySelectorAll('tbody tr')].filter(terlihat).map(tr => ({ tr, c: [...tr.cells].map(td => bersih(td.textContent, 120)) })).filter(o => o.c.join('').length > 0 && !/data kosong|tidak ada data/i.test(o.c.join(' ')));
+        const tombolHal = (nama) => dlg.querySelector('.ui-paginator-' + nama + ':not(.ui-state-disabled)');
+        const awal = dlg.querySelector('.ui-paginator-first'); if (awal && !awal.classList.contains('ui-state-disabled')) { klik(awal); await tunggu(600); }
+        const terbaca = []; let ketemu = null, sebelumnya = '';
+        for (let h = 0; h < 12 && !ketemu; h++) {
+            const pg = bacaHalaman(); const ciri = pg.map(o => o.c.join('|')).join('#');
+            if (ciri === sebelumnya) break; sebelumnya = ciri;
+            for (const o of pg) {
+                const dok = o.c.find(x => /DNPD-?\s*\d+/i.test(x)) || '';
+                o.nilai = nilaiBaris(o);
+                terbaca.push((dok || o.c.slice(0, 3).join(' ')) + ' | ' + (o.nilai || '?'));
+                if (!ketemu && normDok(dok) === target) ketemu = o;
+            }
+            if (ketemu) break;
+            const nx = tombolHal('next'); if (!nx) break; klik(nx); await tunggu(700);
+        }
+        catat('  ' + terbaca.length + ' dokumen terbaca di popup:'); terbaca.slice(0, 15).forEach(t => catat('   - ' + t));
+        if (!ketemu) { job.__pjPilih = true; throw new Error('RAGU: Dokumen ' + job.perjadin.noDok + ' tidak ditemukan di popup Uang Muka E-Perjadin (mungkin belum diinput di e-Perjadin, atau PPK berbeda). Pilih sendiri barisnya di popup SAKTI lalu klik Pilih, kemudian Lanjutkan.'); }
+        const nilai = ketemu.nilai;
+        if (total && nilai && angka(nilai) !== total) { job.__pjPilih = true; throw new Error('RAGU: Jumlah dokumen ' + job.perjadin.noDok + ' di SAKTI (' + nilai + ') berbeda dari DNP (' + job.perjadin.total + '). Periksa dulu; bila memang benar, pilih sendiri barisnya lalu Lanjutkan.'); }
+        const btn = [...ketemu.tr.querySelectorAll('button')].filter(terlihat).find(b => /pilih/i.test(b.textContent) && !b.disabled);
+        if (!btn) throw new Error('Tombol Pilih pada baris ' + job.perjadin.noDok + ' tidak ditemukan/nonaktif.');
+        klik(btn);
+        const tutup = await sampai(() => !dialogDengan(/E-?\s*Perjadin|Uang Muka/i), 6000);
+        if (!tutup) { job.__pjPilih = true; throw new Error('RAGU: Popup E-Perjadin masih terbuka setelah menekan Pilih. Periksa pesan di SAKTI lalu Lanjutkan.'); }
+        job.__pjPilih = true;
+        return 'dipilih ' + job.perjadin.noDok;
+    }
+    async function jalankanPerjadin(job) {
+        log = []; akhir = { ok: false, pesan: 'belum selesai' }; const mulai = Date.now();
+        try { catat('Versi ekstensi: ' + chrome.runtime.getManifest().version + ' | Perjalanan dinas | ' + job.perjadin.noDok + ' | total ' + job.perjadin.total); } catch (e) { }
+        const langkah = async (nama, fn) => { catat('▶ ' + nama); try { const r = await fn(); catat('  ✓ ' + (r || 'ok')); return r; } catch (e) { catat('  ✗ ' + e.message); throw e; } };
+        try {
+            if (!/Mencatat Perintah Bayar/i.test(document.title) && !document.body.innerText.includes('Detail Perintah Bayar')) throw new Error('Buka dulu menu Pembayaran > RUH Pembayaran > Mencatat Perintah Bayar.');
+            if (!job.__pjPilih) {
+                await langkah('Klik Rekam', async () => {
+                    const b = tombolCari('Rekam', document); if (!b) throw new Error('Tombol Rekam tidak ada.');
+                    if (b.disabled) return 'sudah dalam mode rekam (tombol Rekam nonaktif)';
+                    klik(b);
+                    const t = await sampai(() => { const f = temukan(/Tanggal Perintah Bayar/i, 'kalender', document); return f && !f.inp.disabled ? f : null; }, 6000);
+                    if (!t) throw new Error('Form tidak terbuka setelah Rekam.'); return 'form terbuka';
+                });
+                await langkah('Interkoneksi Non Bast = E Perjadin', () => pilihDropdown(/Interkoneksi/i, /E[\s-]*Perjadin/i, document));
+                await tunggu(900);
+                await langkah('Popup Uang Muka E-Perjadin: pilih ' + job.perjadin.noDok, () => pilihDokPerjadin(job));
+            } else catat('• Dokumen E-Perjadin sudah dipilih (melanjutkan).');
+            await tunggu(1500);
+            await langkah('Isian form setelah dokumen dipilih', async () => { const d = snapshotForm(document); d.forEach(catat); return d.length + ' isian terbaca'; });
+            await langkah('Tanggal Perintah Bayar (diisi bila masih kosong)', async () => {
+                const f = temukan(/Tanggal Perintah Bayar/i, 'kalender', document);
+                if (f && f.inp.value && f.inp.value.trim()) return 'sudah terisi: ' + f.inp.value;
+                const g = await isiTeks(/Tanggal Perintah Bayar/i, tglSakti(job.tanggal), 'kalender', document); return g.inp.value;
+            });
+            await langkah('Jenis Perintah Bayar (dipilih bila belum ada)', async () => {
+                const rb = [...document.querySelectorAll('p-radiobutton')].filter(terlihat).filter(p => { const i = p.querySelector('input'); return i && i.name === 'rbJenisPerintahBayar'; });
+                if (rb.some(p => { const i = p.querySelector('input'); return i && i.checked; })) return 'sudah terpilih';
+                await pilihRadio('rbJenisPerintahBayar', new RegExp('^' + job.jenis + '$', 'i')); return job.jenis;
+            });
+            await langkah('Uraian = teks opsi 1 SiMAB', async () => {
+                const h = kumpulTeks(document).find(c => /^Cari Perintah Bayar$/i.test(c.t)), batas = h ? h.y1 : Infinity;
+                const teksH = kumpulTeks(document);
+                const tas = [...document.querySelectorAll('textarea')].filter(x => terlihat(x) && !x.closest('.ui-dialog') && x.getBoundingClientRect().top < batas - 2);
+                let f = null;
+                const urai = tas.find(x => /^Uraian/i.test(bersih(labelGeo(x, teksH) || '', 30)));
+                if (urai) f = { inp: urai }; else if (tas.filter(x => !x.disabled && !x.readOnly).length === 1) f = { inp: tas.filter(x => !x.disabled && !x.readOnly)[0] };
+                if (!f) f = await sampai(() => temukan(/^Uraian$/i, 'teks', document), 3000);
+                if (!f) throw new Error('Isian Uraian tidak ditemukan.');
+                if (f.inp.disabled || f.inp.readOnly) throw new Error('Isian Uraian terkunci.');
+                isiNilai(f.inp, job.uraian); await tunggu(400);
+                if (bersih(f.inp.value, 400) !== bersih(job.uraian, 400)) throw new Error('Uraian tidak diterima utuh (berisi: ' + bersih(f.inp.value, 80) + ').');
+                return 'terisi';
+            });
+            if (job.simpanAkhir === false) { akhir = { ok: true }; catat('\n■ Selesai (simpanAkhir=false): Simpan form utama TIDAK ditekan.'); return log.join('\n'); }
+            await langkah('Simpan form utama & baca No. Perintah Bayar', simpanFormUtama);
+            akhir = { ok: true, nomor: (self.__skHasil || {}).nomor, spby: (self.__skHasil || {}).spby };
+            catat('\n■ Selesai (' + Math.round((Date.now() - mulai) / 1000) + ' dtk). Perintah bayar perjalanan dinas tersimpan di SAKTI.');
+        } catch (e) { akhir = { ok: false, pesan: e.message }; catat('\n■ BERHENTI: ' + e.message); }
+        return log.join('\n');
+    }
+
     async function jalankan(job) {
         log = []; akhir = { ok: false, pesan: 'belum selesai' }; const mulai = Date.now();
         try { catat('Versi ekstensi: ' + chrome.runtime.getManifest().version + ' | nama WP: "' + (job.namaWP || '') + '" | NPWP: "' + (job.npwp || '') + '"'); } catch (e) { }
@@ -392,36 +522,7 @@
                 return dialogDengan(/Input\/Ubah Akun Belanja/i) ? 'dialog akun masih terbuka' : 'dialog akun tertutup';
             });
             if (job.simpanAkhir === false) { akhir = { ok: true }; catat('\n■ Selesai (simpanAkhir=false): Simpan form utama TIDAK ditekan.'); return log.join('\n'); }
-            await langkah('Simpan form utama & baca No. Perintah Bayar', async () => {
-                if ([...document.querySelectorAll('.ui-dialog')].some(terlihat)) throw new Error('Masih ada dialog terbuka; tutup dulu.');
-                const pola = /\d{5}\/PB\/\d+\/\d{4}/g;
-                const ambil = () => new Set((document.body.innerText.match(pola) || []));
-                const sebelum = ambil();
-                catat('  nomor yang sudah ada sebelum Simpan: ' + sebelum.size);
-                const b = [...document.querySelectorAll('button')].filter(terlihat).filter(x => !x.closest('.ui-dialog') && /^\s*Simpan\s*$/i.test(x.textContent) && !x.disabled).pop();
-                if (!b) throw new Error('Tombol Simpan form utama tidak ditemukan/nonaktif.');
-                klik(b);
-                let baru = null;
-                for (let i = 0; i < 20 && !baru; i++) {
-                    await tunggu(700);
-                    const dlg = [...document.querySelectorAll('.ui-dialog')].filter(terlihat);
-                    if (dlg.length) {
-                        const top = dlg[dlg.length - 1], tk = [...top.querySelectorAll('button')].filter(terlihat);
-                        const ya = tk.find(x => /^\s*(ya|yes|ok|oke|lanjut|simpan)\s*$/i.test(x.textContent) && !x.disabled);
-                        if (ya && /simpan|yakin|konfirmasi/i.test(top.textContent) && !/Pendetailan|Akun Belanja/i.test(top.textContent)) { catat('  konfirmasi: "' + bersih(top.textContent, 100) + '" -> klik ' + bersih(ya.textContent, 15)); klik(ya); await tunggu(1500); continue; }
-                    }
-                    if (dlg.length) { catat('  dialog muncul: ' + bersih(dlg[dlg.length - 1].textContent, 160) + ' | tombol: ' + [...dlg[dlg.length - 1].querySelectorAll('button')].filter(terlihat).map(x => bersih(x.textContent, 20)).join(', ')); throw new Error('Ada dialog konfirmasi setelah Simpan. Berhenti; kirim tangkapan layar.'); }
-                    const msg = [...document.querySelectorAll('.ui-growl-message, .ui-toast-message, .ui-messages, [class*="toast"]')].filter(terlihat).map(x => bersih(x.textContent, 120)).filter(Boolean);
-                    if (msg.length && i % 3 === 0) catat('  pesan SAKTI: ' + msg.join(' | '));
-                    baru = [...ambil()].find(n => !sebelum.has(n)) || null;
-                    if (!baru && i === 8) { const c = [...document.querySelectorAll('button')].filter(terlihat).find(x => !x.closest('.ui-dialog') && /^\s*Cari\s*$/i.test(x.textContent)); if (c) { catat('  menekan Cari untuk menyegarkan daftar'); klik(c); } }
-                }
-                if (!baru) throw new Error('Nomor Perintah Bayar baru tidak terdeteksi. Periksa SAKTI (mungkin sudah tersimpan).');
-                const spby = 'SPBy-' + parseInt(baru.slice(0, 5), 10);
-                self.__skHasil = { nomor: baru, spby };
-                catat('  nomor baru: ' + baru + '  =>  ' + spby);
-                return spby;
-            });
+            await langkah('Simpan form utama & baca No. Perintah Bayar', simpanFormUtama);
             akhir = { ok: true, nomor: (self.__skHasil || {}).nomor, spby: (self.__skHasil || {}).spby };
             catat('\n■ Selesai (' + Math.round((Date.now() - mulai) / 1000) + ' dtk). Form utama tersimpan di SAKTI. Pajak diisi manual. Hapus data uji lewat tombol Hapus di SAKTI bila perlu.');
         } catch (e) { akhir = { ok: false, pesan: e.message }; catat('\n■ BERHENTI: ' + e.message); }
@@ -572,6 +673,13 @@
             lapor({ status: 'jalan', pesan: 'Membuka form Mencatat Perintah Bayar...' });
             if (!(await pastikanHalaman())) { lapor({ status: 'galat', pesan: 'Buka dulu menu Pembayaran > RUH Pembayaran > Mencatat Perintah Bayar di tab SAKTI.' }); return; }
             job.__lapor = (t) => lapor({ status: 'jalan', pesan: t });
+            if (job.perjadin) {      // perjalanan dinas (akun 524): alur E-Perjadin, tanpa detail akun
+                lapor({ status: 'jalan', pesan: 'Merekam perintah bayar perjalanan dinas (E-Perjadin)...' });
+                const lp = await jalankanPerjadin(job);
+                if (!akhir.ok) { lapor({ status: RAGU.test(akhir.pesan) ? 'ragu' : 'galat', pesan: akhir.pesan, log: lp }); return; }
+                lapor({ status: 'sukses', nomor: akhir.nomor, spby: akhir.spby, pesan: 'Tersimpan di SAKTI.', log: lp });
+                return;
+            }
             if (!job.__prog) {      // tahap isi form belum selesai (atau belum pernah jalan); bila sudah, lanjut dari detail yang tertunda
                 lapor({ status: 'jalan', pesan: 'Mengisi form SAKTI...' });
                 const l1 = await jalankan(job);
@@ -620,5 +728,5 @@
     tb.textContent = 'SiMAB: uji isi form'; tb.style.cssText = 'position:fixed;left:8px;bottom:36px;z-index:2147483000;padding:5px 10px;font:11px sans-serif;background:#16a34a;color:#fff;border:0;border-radius:8px;opacity:.9;cursor:pointer';
     tb.onclick = panel;
     if (document.body) document.body.appendChild(tb);
-    self.__skRunner = { jalankan, lanjutkan, buatWajibPajak, bukaMenu, proses };
+    self.__skRunner = { jalankan, jalankanPerjadin, lanjutkan, buatWajibPajak, bukaMenu, proses };
 })();
