@@ -324,12 +324,45 @@
                 if (bersih(f.inp.value, 400) !== bersih(job.uraian, 400)) throw new Error('Uraian tidak diterima utuh (berisi: ' + bersih(f.inp.value, 80) + ').');
                 return 'terisi';
             });
+            if (job.akun && job.details && job.details.length) {      // Lokasi/Output/Detail Data belum terisi oleh dokumen E-Perjadin: isi seperti alur biasa, lalu simpan detail & akun & form utama
+                if (job.program) await langkah('Program = ' + job.program, () => pilihDropdown(/^Program$/i, new RegExp(job.program.replace(/\./g, '\\.'), 'i'), document).catch(e => { if (/terkunci/.test(e.message)) return 'terkunci (dilewati)'; throw e; }));
+                await isiAktifitasDetail(job, langkah, true);
+                const l1 = log.join('\n'); const l2 = await lanjutkan(job); log = [l1, l2]; 
+                return log.join('\n');
+            }
             if (job.simpanAkhir === false) { akhir = { ok: true }; catat('\n■ Selesai (simpanAkhir=false): Simpan form utama TIDAK ditekan.'); return log.join('\n'); }
             await langkah('Simpan form utama & baca No. Perintah Bayar', simpanFormUtama);
             akhir = { ok: true, nomor: (self.__skHasil || {}).nomor, spby: (self.__skHasil || {}).spby };
             catat('\n■ Selesai (' + Math.round((Date.now() - mulai) / 1000) + ' dtk). Perintah bayar perjalanan dinas tersimpan di SAKTI.');
         } catch (e) { akhir = { ok: false, pesan: e.message }; catat('\n■ BERHENTI: ' + e.message); }
         return log.join('\n');
+    }
+
+    // Aktifitas, KRO, Lokasi, lalu Detail Akun Belanja > Akun > Pendetailan > Detail COA > Nilai (detail pertama). Dipakai alur biasa dan perjalanan dinas.
+    async function isiAktifitasDetail(job, langkah, lewatBilaTerkunci) {
+            const sk = (nama, f) => lewatBilaTerkunci ? langkah(nama, f).catch(e => { if (/terkunci/.test(e.message)) { catat('  (dilewati: terkunci, dianggap sudah terisi dari dokumen)'); return null; } throw e; }) : langkah(nama, f);
+            await sk('Aktifitas = ' + job.aktifitas, () => pilihDropdown(/Aktifitas/i, new RegExp(job.aktifitas), document));
+            await sk('KRO = ' + job.kro, () => pilihDropdown(/^KRO$/i, new RegExp(job.kro), document));
+            await sk('Lokasi = ' + job.lokasi, () => pilihDropdown(/^Lokasi$/i, new RegExp(job.lokasi.replace(/\./g, '\\.')), document));
+            await langkah('Detail Akun Belanja > Tambah', async () => {
+                const dlg0 = document;
+                const semua = [...dlg0.querySelectorAll('button')].filter(terlihat).filter(b => bersih(b.textContent, 20) === 'Tambah');
+                if (!semua.length) throw new Error('Tombol Tambah tidak ditemukan.');
+                klik(semua[0]);                         // Tambah pertama = Detail Akun Belanja
+                const d = await sampai(() => [...document.querySelectorAll('.ui-dialog')].filter(terlihat).find(x => /Akun Belanja/i.test(x.textContent)), 5000);
+                if (!d) throw new Error('Dialog Input/Ubah Akun Belanja tidak muncul.'); return 'dialog terbuka';
+            });
+            await langkah('Akun = ' + job.akun, () => pilihDropdown(/^Akun/i, new RegExp('^\\s*' + job.akun), akar()));
+            // Jumlah di dialog Akun terisi sendiri setelah Pendetailan; nilai diketik di kolom "Nilai" dialog Pendetailan COA.
+            const dialogDengan = (re) => [...document.querySelectorAll('.ui-dialog')].filter(terlihat).find(d => re.test(d.textContent));
+            await langkah('Pendetailan: buka dialog Pendetailan COA', async () => {
+                if (dialogDengan(/Pendetailan COA/i)) return 'sudah terbuka (dipakai)';
+                await tekanTombol('Pendetailan');
+                const d = await sampai(() => dialogDengan(/Pendetailan COA/i), 6000);
+                if (!d) throw new Error('Dialog Pendetailan COA tidak muncul.'); return 'dialog terbuka';
+            });
+            await langkah('Detail COA: pilih baris' + (job.itemUraian ? ' (kata kunci: ' + job.itemUraian + ')' : ' (otomatis dari nama detail POK / uraian)'), () => pilihDetailCOA(job));
+            await langkah('Nilai = ' + job.jumlah, () => isiNilaiDetail(job));
     }
 
     async function jalankan(job) {
@@ -412,28 +445,7 @@
                 if (bersih(f.inp.value, 400) !== bersih(job.uraian, 400)) throw new Error('Uraian tidak diterima utuh (berisi: ' + bersih(f.inp.value, 80) + ').');
                 return 'terisi';
             });
-            await langkah('Aktifitas = ' + job.aktifitas, () => pilihDropdown(/Aktifitas/i, new RegExp(job.aktifitas), document));
-            await langkah('KRO = ' + job.kro, () => pilihDropdown(/^KRO$/i, new RegExp(job.kro), document));
-            await langkah('Lokasi = ' + job.lokasi, () => pilihDropdown(/^Lokasi$/i, new RegExp(job.lokasi.replace(/\./g, '\\.')), document));
-            await langkah('Detail Akun Belanja > Tambah', async () => {
-                const dlg0 = document;
-                const semua = [...dlg0.querySelectorAll('button')].filter(terlihat).filter(b => bersih(b.textContent, 20) === 'Tambah');
-                if (!semua.length) throw new Error('Tombol Tambah tidak ditemukan.');
-                klik(semua[0]);                         // Tambah pertama = Detail Akun Belanja
-                const d = await sampai(() => [...document.querySelectorAll('.ui-dialog')].filter(terlihat).find(x => /Akun Belanja/i.test(x.textContent)), 5000);
-                if (!d) throw new Error('Dialog Input/Ubah Akun Belanja tidak muncul.'); return 'dialog terbuka';
-            });
-            await langkah('Akun = ' + job.akun, () => pilihDropdown(/^Akun/i, new RegExp('^\\s*' + job.akun), akar()));
-            // Jumlah di dialog Akun terisi sendiri setelah Pendetailan; nilai diketik di kolom "Nilai" dialog Pendetailan COA.
-            const dialogDengan = (re) => [...document.querySelectorAll('.ui-dialog')].filter(terlihat).find(d => re.test(d.textContent));
-            await langkah('Pendetailan: buka dialog Pendetailan COA', async () => {
-                if (dialogDengan(/Pendetailan COA/i)) return 'sudah terbuka (dipakai)';
-                await tekanTombol('Pendetailan');
-                const d = await sampai(() => dialogDengan(/Pendetailan COA/i), 6000);
-                if (!d) throw new Error('Dialog Pendetailan COA tidak muncul.'); return 'dialog terbuka';
-            });
-            await langkah('Detail COA: pilih baris' + (job.itemUraian ? ' (kata kunci: ' + job.itemUraian + ')' : ' (otomatis dari nama detail POK / uraian)'), () => pilihDetailCOA(job));
-            await langkah('Nilai = ' + job.jumlah, () => isiNilaiDetail(job));
+            await isiAktifitasDetail(job, langkah, false);
             catat('\n■ Berhenti di Nilai (' + Math.round((Date.now() - mulai) / 1000) + ' dtk). Klik Lanjutkan (resume) untuk Simpan detail & akun, atau Batal untuk membuang.');
             akhir = { ok: true };
         } catch (e) { akhir = { ok: false, pesan: e.message }; catat('\n■ BERHENTI: ' + e.message); }
