@@ -48,8 +48,10 @@
     // Skor kemiripan dua nama (irisan kata / kata terpanjang). >= 0.5 dianggap cocok.
     function skorNama(a, b) {
         const A = tokens(a), B = tokens(b); if (!A.length || !B.length) return 0;
-        const bs = new Set(B), irisan = A.filter(x => bs.has(x)).length;
-        const sub = A.every(x => bs.has(x)) || B.every(x => A.includes(x));
+        const sama = (x, y) => x === y || (Math.min(x.length, y.length) <= 2 ? x[0] === y[0] && Math.min(x.length, y.length) === 1 : (x.length >= 3 && y.startsWith(x)) || (y.length >= 3 && x.startsWith(y)));
+        const dipakai = new Set(); let irisan = 0;
+        A.forEach(x => { const j = B.findIndex((y, k) => !dipakai.has(k) && sama(x, y)); if (j >= 0) { dipakai.add(j); irisan++; } });
+        const sub = irisan === Math.min(A.length, B.length) && irisan >= 2;
         return Math.max(irisan / Math.max(A.length, B.length), sub ? 0.8 : 0);
     }
     // orang DNP -> baris SiMAB (satu baris hanya untuk satu orang). baris: [{id,pelaksana,mulai,...}]
@@ -58,6 +60,10 @@
         const pasangan = [];
         orang.forEach((o, i) => baris.forEach((b, j) => { const s = skorNama(o.nama, b.pelaksana) + (o.mulai && o.mulai === b.mulai ? 0.05 : 0); if (s >= 0.5) pasangan.push({ i, j, s }); }));
         pasangan.sort((x, y) => y.s - x.s).forEach(p => { if (hasil[p.i] === null && !pakai.has(p.j)) { hasil[p.i] = p.j; pakai.add(p.j); } });
+        // Sisa: bila jumlah orang & baris yang belum terpasang sama dan satu surat tugas (uraian sama), pasangkan berurutan.
+        const sisaO = hasil.map((v, i) => v === null ? i : -1).filter(i => i >= 0);
+        const sisaB = baris.map((b, j) => (!pakai.has(j) && b.sama) ? j : -1).filter(j => j >= 0);
+        if (sisaO.length && sisaO.length === sisaB.length) sisaO.forEach((i, n) => { hasil[i] = sisaB[n]; });
         return hasil;
     }
 
@@ -76,9 +82,18 @@
         const semua = (window.kgAllRows || []).filter(x => String(x.A) === String(row.A) || (K().akunDari(x.B) === akun && x.SAKTI !== 'sudah' && !/^\s*\(SPBy-\d+\)/i.test(x.C || '')));
         const uniq = []; const lihat = new Set();
         [row, ...semua].forEach(x => { if (!lihat.has(String(x.A))) { lihat.add(String(x.A)); uniq.push(x); } });
-        return uniq.map(x => ({ id: x.A, mak: x.B, uraian: x.C, pelaksana: x.D, mulai: x.G, selesai: x.H, jumlah: Number(x.M) || 0, dok: x.T }));
+        const sama = (x) => String(x.C || '') === String(row.C || '');
+        uniq.sort((a, b) => (sama(b) ? 1 : 0) - (sama(a) ? 1 : 0));
+        return uniq.map(x => ({ id: x.A, mak: x.B, uraian: x.C, pelaksana: x.D, tujuan: x.E, tglSt: x.F, mulai: x.G, selesai: x.H, jumlah: Number(x.M) || 0, dok: x.T, sama: sama(x) }));
     }
 
+    // Sama dengan "Salin Uraian" opsi 1 di halaman Kegiatan: surat tugas, tanggal ST, tujuan, nama pertama (+ dkk bila lebih dari satu baris).
+    function uraianOpsi1(row) {
+        const sama = (window.kgAllRows || []).filter(x => String(x.C || '') === String(row.C || ''));
+        const rows = sama.length ? sama : [row], f = rows[0];
+        const noST = String(f.C || '').split(')').pop().trim();
+        return 'Belanja barang untuk keperluan perjalanan dinas sesuai surat tugas nomor ' + noST + ' tanggal ' + String(f.F || '').slice(0, 10) + ' tujuan ' + (f.E || '') + ' an ' + (f.D || '') + (rows.length > 1 ? ' dkk' : '');
+    }
     window.saktiKirimPerjadin = function (row) {
         const kit = K(); if (!kit) { alert('Modul SAKTI belum termuat. Muat ulang halaman.'); return; }
         const { kotak, tbl, esc, kirimKegiatan, pref } = kit;
@@ -117,8 +132,8 @@
             const x = k.isi(`<div style="font-weight:600;margin-bottom:4px">Periksa DNP</div>
                 <div style="font-size:13px;color:#334155">No. Dok <b>${esc(dnp.noDok)}</b> · ${esc(dnp.tanggal)} · ${dnp.orang.length} pejabat · Total <b>${rp(dnp.total)}</b></div>
                 <div style="overflow:auto;max-height:260px;margin-top:8px"><table style="width:100%;border-collapse:collapse;font-size:12.5px"><thead><tr style="text-align:left;color:#64748b"><th style="padding:3px 4px">Di DNP</th><th>Tanggal</th><th style="text-align:right">Jumlah</th><th style="padding:3px 4px">Baris di SiMAB</th></tr></thead><tbody>${baris}</tbody></table></div>
-                <label style="display:block;margin-top:8px;font-size:12px;color:#475569">Uraian di SAKTI (disalin dari SiMAB, bisa diubah)</label>
-                <textarea id="pj-uraian" rows="3" style="width:100%;box-sizing:border-box;padding:6px 8px;border:1px solid #cbd5e1;border-radius:6px;font-size:13px">${esc(String(row.C || '').replace(/^\s*\(SPBy-\d+\)\s*/i, ''))}</textarea>
+                <label style="display:block;margin-top:8px;font-size:12px;color:#475569">Uraian di SAKTI (opsi 1 Salin Uraian SiMAB, bisa diubah)</label>
+                <textarea id="pj-uraian" rows="3" style="width:100%;box-sizing:border-box;padding:6px 8px;border:1px solid #cbd5e1;border-radius:6px;font-size:13px">${esc(uraianOpsi1(row))}</textarea>
                 <div style="margin-top:8px;font-size:13px">Jenis Perintah Bayar:
                     <label style="margin-left:8px"><input type="radio" name="pjj" value="UP" ${j === 'UP' ? 'checked' : ''}> UP</label>
                     <label style="margin-left:8px"><input type="radio" name="pjj" value="TUP" ${j === 'TUP' ? 'checked' : ''}> TUP</label></div>
@@ -185,5 +200,5 @@
         };
         awal();
     };
-    window.__saktiParseDnp = parseDnp; window.__saktiCocokkan = cocokkan;
+    window.__saktiParseDnp = parseDnp; window.__saktiCocokkan = cocokkan; window.__saktiSkor = skorNama;
 })();
