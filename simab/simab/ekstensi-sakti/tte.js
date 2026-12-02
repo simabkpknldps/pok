@@ -93,7 +93,14 @@
         const kunci = bersih(teks).toLowerCase();
         const cocok = [...document.querySelectorAll('tr, [role=row], li, .v-data-table__tr, .row, [class*=row], [class*=item]')].filter(terlihat).filter(el => bersih(el.textContent, 400).toLowerCase().includes(kunci));
         const sempit = cocok.filter(el => !cocok.some(x => x !== el && el.contains(x)));
-        return sempit.find(el => el.querySelector('button, a, svg, i, [role=button]')) || sempit[0] || null;
+        const baik = sempit.find(el => el.getBoundingClientRect().height <= 170 && el.querySelector('button, a, svg, i, [role=button]'));
+        if (baik) return baik;
+        // Susunan tanpa tag baris baku: ambil elemen terkecil yang memuat nama, naik sampai baris (tinggi wajar) yang punya ikon aksi.
+        const leaf = [...document.querySelectorAll('td, span, div, p, a, b, strong')].filter(terlihat).filter(el => bersih(el.textContent, 400).toLowerCase().includes(kunci) && ![...el.children].some(c => bersih(c.textContent, 400).toLowerCase().includes(kunci)))[0];
+        if (!leaf) return sempit[0] || null;
+        let hasil = null;
+        for (let p = leaf, i = 0; p && i < 8; p = p.parentElement, i++) { if (p.getBoundingClientRect().height > 170) break; if (p.querySelector('button, a, svg, i, [role=button]') && p !== leaf) hasil = p; }
+        return hasil || sempit[0] || null;
     }
     const bahaya = /trash|delete|hapus|remove|bin\b|danger|\bdel\b/i;
     function merah(el) { const m = getComputedStyle(el).color.match(/\d+/g); if (!m) return false; const [r, g, b] = m.map(Number); return r > 170 && g < 90 && b < 90; }
@@ -104,13 +111,26 @@
         const eksplisit = cand.find(e => /eye|view|lihat|detail|visibility|preview/i.test(e.outerHTML.slice(0, 400) + (e.getAttribute('title') || '')));
         return eksplisit || cand.sort((a, b) => a.getBoundingClientRect().left - b.getBoundingClientRect().left)[0] || null;
     }
+    const deskEl = (e) => e ? (e.tagName.toLowerCase() + (e.className && typeof e.className === 'string' ? '.' + bersih(e.className, 60).replace(/\s+/g, '.') : '') + ' ' + bersih(e.outerHTML, 140)) : '(tidak ada)';
+    const pratinjauTerbuka = () => /\/preview\b/.test(location.pathname) || !!cariTeks(/^(TTE File|Download|Ubah File Utama|Tambah Penandatangan)$/i);
     async function bukaDokumen(nama, tab) {
-        const baris = await sampai(() => barisUntuk(nama), 12000);
-        if (!baris) throw new Error('Baris "' + nama + '" tidak ada di daftar' + (tab ? ' tab ' + tab : '') + '.');
-        const ikon = ikonMata(baris); if (!ikon) throw new Error('Ikon mata pada baris "' + nama + '" tidak ditemukan.');
-        klik(ikon);
-        const ok = await sampai(() => cariTeks(/^(TTE File|Download|Ubah File Utama)$/i), 12000);
-        if (!ok) throw new Error('Halaman dokumen tidak terbuka setelah menekan ikon mata.');
+        for (let coba = 1; coba <= 4; coba++) {
+            // Daftar sering dimuat ulang tepat setelah simpan/pindah tab: tunggu baris stabil dulu agar klik tidak mengenai elemen lama.
+            let baris = await sampai(() => barisUntuk(nama), coba === 1 ? 12000 : 6000);
+            if (!baris) throw new Error('Baris "' + nama + '" tidak ada di daftar' + (tab ? ' tab ' + tab : '') + '.');
+            const r0 = baris.getBoundingClientRect(); await tunggu(900);
+            const b2 = barisUntuk(nama); if (b2) baris = b2;
+            const ikon = ikonMata(baris); if (!ikon) throw new Error('Ikon mata pada baris "' + nama + '" tidak ditemukan. ' + ringkas());
+            if (coba === 1) catat('  ikon yang diklik: ' + deskEl(ikon));
+            const r = ikon.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+            if (coba === 1) klik(ikon);
+            else if (coba === 2) { const t = document.elementFromPoint(cx, cy); catat('  percobaan 2: klik elemen di titik ikon: ' + deskEl(t)); klik(t || ikon); }
+            else if (coba === 3) { const w = ikon.closest('button, a, [role=button]') || ikon.parentElement || ikon; catat('  percobaan 3: klik pembungkus ikon: ' + deskEl(w)); klik(w); }
+            else { const sel = baris.querySelector('td:last-child, [class*=action], [class*=aksi]'); catat('  percobaan 4: klik sel aksi: ' + deskEl(sel)); if (sel) klik(sel); }
+            if (await sampai(pratinjauTerbuka, 6000)) { await tunggu(800); return; }
+            catat('  halaman dokumen belum terbuka (percobaan ' + coba + ')');
+        }
+        throw new Error('Halaman dokumen tidak terbuka setelah menekan ikon mata (4 percobaan). ' + ringkas());
     }
     // Tab "File TTE" / "Arsip" di halaman TTE Eksternal. Menu "Arsip" di sidebar Nadine bernama sama, jadi tab dicari
     // sebagai saudara dari "File TTE" (bukan sembarang teks "Arsip").
