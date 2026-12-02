@@ -15,3 +15,6 @@ Job dari SiMAB boleh berisi `details` (daftar detail pada satu akun). Runner men
 
 ## Rekanan baru (v0.7)
 Bila pencarian Wajib Pajak pada form Perintah Bayar tidak menemukan nama penyedia, runner melapor `butuh-wp`. SiMAB meminta data (NPWP, rekening, alamat, provinsi, kabupaten) lalu mengirim ulang job dengan `buatWP`. Runner membuka Bendahara > Referensi > Referensi Wajib Pajak / Wajib Bayar, menekan Rekam, memilih Rekanan / Supplier, mengisi isian, Simpan, kembali ke Mencatat Perintah Bayar, dan merekam ulang dari awal (nama dicari lagi). Bila Wajib Pajak masih tidak ditemukan sesudah didaftarkan, proses berhenti (tidak berulang).
+
+## Perjalanan dinas, akun 524 (v0.8)
+Job dengan `perjadin: {noDok, total}` memakai alur lain (`jalankanPerjadin`): Rekam, dropdown Interkoneksi Non Bast = E Perjadin, popup "Uang Muka E-Perjadin" dibaca (semua halaman paginator) dan baris ber-No Dok yang sama dengan DNP dipilih lewat tombol Pilih (nilai dibandingkan dengan total DNP; bila beda/tidak ada, berhenti ragu dan bisa dilanjutkan). Isian form sesudah Pilih dicatat di log, Tanggal/Jenis diisi hanya bila kosong, Uraian diisi dari SiMAB (opsi 1), lalu Simpan form utama. SiMAB (js/sakti-perjadin.js) membaca DNP PDF, mencocokkan nama, menyesuaikan nilai, dan mengunggah DNP sebelum mengirim job.
