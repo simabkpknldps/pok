@@ -105,11 +105,15 @@
     const bahaya = /trash|delete|hapus|remove|bin\b|danger|\bdel\b/i;
     function merah(el) { const m = getComputedStyle(el).color.match(/\d+/g); if (!m) return false; const [r, g, b] = m.map(Number); return r > 170 && g < 90 && b < 90; }
     function ikonMata(baris) {
-        const br = baris.getBoundingClientRect();
-        const cand = [...baris.querySelectorAll('button, a, [role=button], svg, i, [class*=icon], mat-icon, span.material-icons')].filter(terlihat).map(e => (e.closest('button, a, [role=button]') || e)).filter((e, i, a) => a.indexOf(e) === i)
-            .filter(e => e.getBoundingClientRect().left > br.left + br.width * 0.55 && !bahaya.test(e.outerHTML.slice(0, 400)) && !merah(e) && !(e.querySelector && [...e.querySelectorAll('*')].some(c => merah(c))));
-        const eksplisit = cand.find(e => /eye|view|lihat|detail|visibility|preview/i.test(e.outerHTML.slice(0, 400) + (e.getAttribute('title') || '')));
-        return eksplisit || cand.sort((a, b) => a.getBoundingClientRect().left - b.getBoundingClientRect().left)[0] || null;
+        // Daftar Angular Material: ikon aksi ada di sel kolom "action"; ikon di kolom lain (mis. chip status) bukan sasaran.
+        const aksi = baris.querySelector('td[class*=column-action], td[class*=action], td[class*=aksi], [class*=column-action], [class*=cell-action], [class*=aksi]');
+        const dasar = aksi || baris, br = baris.getBoundingClientRect();
+        let cand = [...dasar.querySelectorAll('button, a, [role=button], mat-icon, svg, i, [class*=icon]')].filter(terlihat).map(e => (e.closest('button, a, [role=button]') || e)).filter((e, i, a) => a.indexOf(e) === i);
+        if (!aksi) cand = cand.filter(e => e.getBoundingClientRect().left > br.left + br.width * 0.55);
+        cand = cand.filter(e => !bahaya.test(e.outerHTML.slice(0, 500)) && !merah(e) && ![...(e.querySelectorAll ? e.querySelectorAll('*') : [])].some(c => merah(c)));
+        const eksplisit = cand.find(e => /eye|view|lihat|detail|visibility|preview/i.test(e.outerHTML.slice(0, 500) + (e.getAttribute('title') || '') + (e.getAttribute('aria-label') || '')));
+        catat('  sel aksi: ' + (aksi ? 'ditemukan' : 'tidak ada (memakai posisi)') + ', kandidat ikon: ' + cand.length);
+        return eksplisit || cand.sort((x, y) => x.getBoundingClientRect().left - y.getBoundingClientRect().left)[0] || null;
     }
     const deskEl = (e) => e ? (e.tagName.toLowerCase() + (e.className && typeof e.className === 'string' ? '.' + bersih(e.className, 60).replace(/\s+/g, '.') : '') + ' ' + bersih(e.outerHTML, 140)) : '(tidak ada)';
     const pratinjauTerbuka = () => /\/preview\b/.test(location.pathname) || !!cariTeks(/^(TTE File|Download|Ubah File Utama|Tambah Penandatangan)$/i);
@@ -125,8 +129,8 @@
             const r = ikon.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2;
             if (coba === 1) klik(ikon);
             else if (coba === 2) { const t = document.elementFromPoint(cx, cy); catat('  percobaan 2: klik elemen di titik ikon: ' + deskEl(t)); klik(t || ikon); }
-            else if (coba === 3) { const w = ikon.closest('button, a, [role=button]') || ikon.parentElement || ikon; catat('  percobaan 3: klik pembungkus ikon: ' + deskEl(w)); klik(w); }
-            else { const sel = baris.querySelector('td:last-child, [class*=action], [class*=aksi]'); catat('  percobaan 4: klik sel aksi: ' + deskEl(sel)); if (sel) klik(sel); }
+            else if (coba === 3) { const w = ikon.querySelector('svg, mat-icon') || ikon.firstElementChild || ikon.parentElement || ikon; catat('  percobaan 3: klik isi ikon: ' + deskEl(w)); klik(w); }
+            else { const sel = (baris.querySelector('td[class*=action]') || baris.querySelector('td:last-child') || baris); const k1 = sel.firstElementChild; catat('  percobaan 4: klik anak pertama sel aksi: ' + deskEl(k1)); klik(k1 || sel); }
             if (await sampai(pratinjauTerbuka, 6000)) { await tunggu(800); return; }
             catat('  halaman dokumen belum terbuka (percobaan ' + coba + ')');
         }
