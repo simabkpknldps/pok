@@ -134,17 +134,7 @@
             let job = pj ? buatJobPerjadin(d) : buatJob(d);
             const rincian = (d.rincian && d.rincian.length) ? d.rincian : [{ id: d.id, mak: d.mak, jumlah: d.jumlah, uraian: d.uraian }];
             (async () => {   // petunjuk pemilihan detail COA dari POK SiMAB: sumber dana, nama detail, urutan kembar, lokasi
-                if (pj) {   // Lokasi/Output/Detail akun tidak terisi dari dokumen E-Perjadin: kirim juga data akun & detail COA dari POK (satu detail per MAK, nilai dijumlahkan)
-                    try {
-                        const per = {}; rincian.forEach(r => { const m = r.mak; (per[m] = per[m] || { id: r.id, mak: m, jumlah: 0, uraian: r.uraian }).jumlah += Number(r.jumlah) || 0; });
-                        const grup = Object.values(per), hint = await Promise.all(grup.map(r => petunjukDetail(r.mak)));
-                        const sds = [...new Set(hint.map(h => h.sd).filter(Boolean))];
-                        if (sds.length > 1) { aktifReq = null; k.tutup(); alert('Detail dalam satu SPBy berbeda sumber dana (' + sds.join(' dan ') + '). Pisahkan menjadi SPBy sendiri.'); selesai({ status: 'tidak' }); return false; }
-                        const dasar = buatJob({ mak: grup[0].mak, sd: d.sd || sds[0] || '', jenis: d.jenis, uraian: d.uraian, rincian: grup.map((r, i) => Object.assign({}, r, { petunjuk: hint[i] })) });
-                        job = Object.assign(dasar, { perjadin: job.perjadin, tanggal: job.tanggal, jenis: job.jenis, uraian: job.uraian, namaWP: '', simpanAkhir: true });
-                    } catch (_) { }
-                    return true;
-                }
+                if (pj) return true;
                 try {
                     const hint = await Promise.all(rincian.map(r => petunjukDetail(r.mak)));
                     const sds = [...new Set(hint.map(h => h.sd).filter(Boolean))];

@@ -209,7 +209,7 @@
                 const b = [...document.querySelectorAll('button')].filter(terlihat).filter(x => !x.closest('.ui-dialog') && /^\s*Simpan\s*$/i.test(x.textContent) && !x.disabled).pop();
                 if (!b) throw new Error('Tombol Simpan form utama tidak ditemukan/nonaktif.');
                 klik(b);
-                let baru = null;
+                let baru = null, pesanTerakhir = '';
                 for (let i = 0; i < 20 && !baru; i++) {
                     await tunggu(700);
                     const dlg = [...document.querySelectorAll('.ui-dialog')].filter(terlihat);
@@ -220,11 +220,11 @@
                     }
                     if (dlg.length) { catat('  dialog muncul: ' + bersih(dlg[dlg.length - 1].textContent, 160) + ' | tombol: ' + [...dlg[dlg.length - 1].querySelectorAll('button')].filter(terlihat).map(x => bersih(x.textContent, 20)).join(', ')); throw new Error('Ada dialog konfirmasi setelah Simpan. Berhenti; kirim tangkapan layar.'); }
                     const msg = [...document.querySelectorAll('.ui-growl-message, .ui-toast-message, .ui-messages, [class*="toast"]')].filter(terlihat).map(x => bersih(x.textContent, 120)).filter(Boolean);
-                    if (msg.length && i % 3 === 0) catat('  pesan SAKTI: ' + msg.join(' | '));
+                    if (msg.length) { pesanTerakhir = [...new Set(msg.join(' | ').replace(/Sakti\s*\|\s*Peringatan\s*\|?\s*/gi, '').split(/\s*\|\s*/))].join(' | '); } if (msg.length && i % 3 === 0) catat('  pesan SAKTI: ' + msg.join(' | '));
                     baru = [...ambil()].find(n => !sebelum.has(n)) || null;
                     if (!baru && i === 8) { const c = [...document.querySelectorAll('button')].filter(terlihat).find(x => !x.closest('.ui-dialog') && /^\s*Cari\s*$/i.test(x.textContent)); if (c) { catat('  menekan Cari untuk menyegarkan daftar'); klik(c); } }
                 }
-                if (!baru) throw new Error('Nomor Perintah Bayar baru tidak terdeteksi. Periksa SAKTI (mungkin sudah tersimpan).');
+                if (!baru) throw new Error('Nomor Perintah Bayar baru tidak terdeteksi' + (pesanTerakhir ? ' (pesan SAKTI: ' + pesanTerakhir.slice(0, 200) + ')' : '') + '. Periksa SAKTI (mungkin sudah tersimpan).');
                 const spby = 'SPBy-' + parseInt(baru.slice(0, 5), 10);
                 self.__skHasil = { nomor: baru, spby };
                 catat('  nomor baru: ' + baru + '  =>  ' + spby);
@@ -298,6 +298,14 @@
                 await tunggu(900);
                 await langkah('Popup Uang Muka E-Perjadin: pilih ' + job.perjadin.noDok, () => pilihDokPerjadin(job));
             } else catat('• Dokumen E-Perjadin sudah dipilih (melanjutkan).');
+            await langkah('Tunggu data dokumen terisi ke form (Lokasi, Output, Detail Data)', async () => {
+                const nilaiTotal = () => { const f = temukan(/Jumlah Total Belanja/i, 'teks', document); return f ? angka(f.inp.value) : ''; };
+                const lab = (re) => { const f = temukan(re, 'dropdown', document); const l = f && f.el.querySelector('.ui-dropdown-label'); return l ? bersih(l.textContent, 60) : ''; };
+                const siap = () => { const t = nilaiTotal(); return (t && /[1-9]/.test(t)) || /^\d/.test(lab(/^Lokasi$/i)); };
+                const ok = await sampai(siap, 25000, 500);
+                await tunggu(1200);
+                return ok ? 'terisi (Jumlah Total Belanja ' + (nilaiTotal() || '?') + ', Output "' + lab(/^KRO$|Output/i) + '", Lokasi "' + lab(/^Lokasi$/i) + '")' : 'belum terlihat terisi setelah 25 dtk; lanjut (cek log isian di bawah)';
+            });
             await tunggu(1500);
             await langkah('Isian form setelah dokumen dipilih', async () => { const d = snapshotForm(document); d.forEach(catat); return d.length + ' isian terbaca'; });
             await langkah('Tanggal Perintah Bayar (diisi bila masih kosong)', async () => {
@@ -324,12 +332,6 @@
                 if (bersih(f.inp.value, 400) !== bersih(job.uraian, 400)) throw new Error('Uraian tidak diterima utuh (berisi: ' + bersih(f.inp.value, 80) + ').');
                 return 'terisi';
             });
-            if (job.akun && job.details && job.details.length) {      // Lokasi/Output/Detail Data belum terisi oleh dokumen E-Perjadin: isi seperti alur biasa, lalu simpan detail & akun & form utama
-                if (job.program) await langkah('Program = ' + job.program, () => pilihDropdown(/^Program$/i, new RegExp(job.program.replace(/\./g, '\\.'), 'i'), document).catch(e => { if (/terkunci/.test(e.message)) return 'terkunci (dilewati)'; throw e; }));
-                await isiAktifitasDetail(job, langkah, true);
-                const l1 = log.join('\n'); const l2 = await lanjutkan(job); log = [l1, l2]; 
-                return log.join('\n');
-            }
             if (job.simpanAkhir === false) { akhir = { ok: true }; catat('\n■ Selesai (simpanAkhir=false): Simpan form utama TIDAK ditekan.'); return log.join('\n'); }
             await langkah('Simpan form utama & baca No. Perintah Bayar', simpanFormUtama);
             akhir = { ok: true, nomor: (self.__skHasil || {}).nomor, spby: (self.__skHasil || {}).spby };
