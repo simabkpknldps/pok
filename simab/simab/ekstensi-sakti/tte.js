@@ -44,6 +44,11 @@
         el.dispatchEvent(new Event('change', { bubbles: true }));
     }
 
+    function enter(el) {          // pencarian pegawai baru jalan setelah Enter
+        const o = { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true, cancelable: true };
+        el.focus(); ['keydown', 'keypress', 'keyup'].forEach(t => el.dispatchEvent(new KeyboardEvent(t, o)));
+    }
+
     // ---- pencarian elemen lewat teks ----
     const KLIKABEL = 'button, a, [role=button], [role=tab], [role=menuitem], [role=option], [role=radio], [role=checkbox], input[type=button], input[type=submit], label, li, .btn, .tab, .nav-link';
     const teksEl = (el) => bersih(el.value && /^(button|submit)$/.test(el.type || '') ? el.value : el.textContent, 120);
@@ -247,9 +252,9 @@
             const leaf = [...(dlg || document).querySelectorAll('span, div, p, label, td, a, b, strong')].filter(terlihat).filter(e => !e.contains(cari) && kata.every(k => bersih(e.textContent, 300).toLowerCase().includes(k)) && ![...e.children].some(c => kata.every(k => bersih(c.textContent, 300).toLowerCase().includes(k))));
             return leaf.map(e => { let p = e; for (let i = 0; i < 5 && p; i++, p = p.parentElement) if (p.querySelector('input[type=checkbox], [role=checkbox]')) return p; return e; }).filter((e, i, a) => a.indexOf(e) === i);
         };
-        await ketik(cari, job.ppk);
+        await ketik(cari, job.ppk); enter(cari);
         let opsi = await sampai(() => { const c = kecocokan().filter(e => !e.contains(cari) && !(e.contains(dlg))); const d = c.length ? c : kecocokan2(); return d.length ? d : null; }, 10000);
-        if (!opsi) { await ketik(cari, kata[0] || job.ppk); opsi = await sampai(() => { const c = kecocokan().filter(e => !e.contains(cari)); return c.length ? c : null; }, 8000); }
+        if (!opsi) { await ketik(cari, kata[0] || job.ppk); enter(cari); opsi = await sampai(() => { const c = kecocokan().filter(e => !e.contains(cari)); return c.length ? c : null; }, 8000); }
         if (!opsi) throw new Error('Pegawai "' + job.ppk + '" tidak muncul di hasil pencarian. ' + ringkas());
         if (job.ppkNip) { const nip = String(job.ppkNip).replace(/\D/g, ''); const berNip = opsi.filter(e => bersih(e.textContent, 400).replace(/\D/g, '').includes(nip)); if (berNip.length) { opsi = berNip; catat('  hasil dipersempit dengan NIP'); } }
         if (opsi.length > 1) catat('  ' + opsi.length + ' hasil cocok; memakai yang pertama: ' + bersih(opsi[0].textContent, 90));
