@@ -132,10 +132,10 @@
         async function ppkBawaan() {
             try {
                 await waitSupabaseAuthReady();
-                let { data, error } = await sb.from('pejabat').select('ppk_nama').eq('kantor_id', getKantorAktif()).maybeSingle();
-                if (error && /kantor_id/i.test(error.message || '')) ({ data } = await sb.from('pejabat').select('ppk_nama').eq('id', 'main').maybeSingle());
-                return (data && data.ppk_nama) || '';
-            } catch (e) { return ''; }
+                let { data, error } = await sb.from('pejabat').select('ppk_nama,ppk_nip').eq('kantor_id', getKantorAktif()).maybeSingle();
+                if (error && /kantor_id/i.test(error.message || '')) ({ data } = await sb.from('pejabat').select('ppk_nama,ppk_nip').eq('id', 'main').maybeSingle());
+                return { nama: (data && data.ppk_nama) || '', nip: String((data && data.ppk_nip) || '').replace(/\D/g, '') };
+            } catch (e) { return { nama: '', nip: '' }; }
         }
         // DNP belum ber-TTE: stempel nomor ST, TTE lewat Satu Kemenkeu (ekstensi), lalu lanjut seperti DNP yang diunggah manual.
         const layarTte = (f, d, pesanGalat, teksAsal) => {
@@ -153,7 +153,8 @@
                 <input id="tt-pin" type="password" autocomplete="new-password" inputmode="numeric" style="width:100%;box-sizing:border-box;padding:6px 8px;border:1px solid #cbd5e1;border-radius:6px;font-size:13px">
                 <div style="font-size:11px;color:#64748b;margin-top:3px">PIN hanya dikirim ke ekstensi untuk proses ini. Tidak disimpan dan tidak dicatat di log. Bila PIN salah, proses berhenti dan tidak mencoba ulang sendiri.</div>
                 ${tbl('tte', 'TTE otomatis')}${tbl('tanpa', 'Lanjut tanpa TTE')}${tbl('ulang', 'Ganti file')}${tbl('batal', 'Batal')}`);
-            ppkBawaan().then(n => { const el = x.querySelector('#tt-ppk'); if (el && !el.value) { el.value = n; if (!n) el.placeholder = 'Ketik nama PPK persis seperti di Satu Kemenkeu'; } });
+            let ppkAsli = { nama: '', nip: '' };
+            ppkBawaan().then(n => { ppkAsli = n; const el = x.querySelector('#tt-ppk'); if (el && !el.value) { el.value = n.nama; if (!n.nama) el.placeholder = 'Ketik nama PPK persis seperti di Satu Kemenkeu'; } });
             x.querySelector('[data-a=batal]').onclick = () => k.tutup();
             x.querySelector('[data-a=ulang]').onclick = () => { dnp = null; file = null; awal(); };
             x.querySelector('[data-a=tanpa]').onclick = () => setelahFile(f, d);
@@ -173,7 +174,7 @@
                     if (sudahCap) naik('Nomor ST sudah tertera di DNP; tidak distempel ulang.');
                     const bytes = sudahCap ? new Uint8Array(asal) : await T.stempelNomorSt(asal, noSt);
                     naik('Mengirim ke ekstensi...');
-                    const hasil = await T.jalankan({ pdf: bytes, noSt, ppk, pin }, naik);
+                    const hasil = await T.jalankan({ pdf: bytes, noSt, ppk, ppkNip: ppk.toLowerCase() === String(ppkAsli.nama).toLowerCase() ? ppkAsli.nip : '', pin }, naik);
                     naik('Membaca hasil TTE...');
                     const fb = new File([hasil.pdf], 'DNP ' + noSt.replace(/[\/\\]/g, '_') + ' TTE.pdf', { type: 'application/pdf' });
                     const tb = await teksPdf(fb), db = parseDnp(tb);

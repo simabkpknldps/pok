@@ -90,10 +90,32 @@
             return xs.apply(this, arguments);
         };
     } catch (e) { }
+    // ---- pilih file: cegah jendela pilih-berkas OS, tangkap <input type=file>, lalu isi dari tte.js ----
+    let tangkapFile = false, inputFile = null;
+    const tangkapInput = (el) => { inputFile = el; pesan({ jenis: 'file-input' }); };
+    try {
+        const ic = HTMLInputElement.prototype.click;
+        HTMLInputElement.prototype.click = function () { if (tangkapFile && this.type === 'file') { tangkapInput(this); return; } return ic.apply(this, arguments); };
+        if (HTMLInputElement.prototype.showPicker) { const sp = HTMLInputElement.prototype.showPicker; HTMLInputElement.prototype.showPicker = function () { if (tangkapFile && this.type === 'file') { tangkapInput(this); return; } return sp.apply(this, arguments); }; }
+        document.addEventListener('click', (e) => { try { const t = e.target; if (tangkapFile && t && t.tagName === 'INPUT' && t.type === 'file') { e.preventDefault(); tangkapInput(t); } } catch (err) { } }, true);
+    } catch (e) { }
+    function isiFile(m) {
+        try {
+            if (!inputFile) { pesan({ jenis: 'file-diisi', ok: false, catatan: 'tidak ada kolom file tertangkap' }); return; }
+            const s = atob(m.base64), u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i);
+            const dt = new DataTransfer(); dt.items.add(new File([u], m.nama || 'dokumen.pdf', { type: 'application/pdf' }));
+            inputFile.files = dt.files;
+            inputFile.dispatchEvent(new Event('input', { bubbles: true })); inputFile.dispatchEvent(new Event('change', { bubbles: true }));
+            pesan({ jenis: 'file-diisi', ok: true });
+        } catch (err) { pesan({ jenis: 'file-diisi', ok: false, catatan: String(err) }); }
+    }
     window.addEventListener('message', (e) => {
         if (e.source !== window) return; const m = e.data;
         if (!m || typeof m.simabTteCmd !== 'string') return;
         if (m.simabTteCmd === 'arm') { siaga = true; sudah = false; blokirSampai = 0; }
         else if (m.simabTteCmd === 'disarm') siaga = false;
+        else if (m.simabTteCmd === 'tangkapFile') { tangkapFile = true; inputFile = null; }
+        else if (m.simabTteCmd === 'lepasFile') tangkapFile = false;
+        else if (m.simabTteCmd === 'isiFile') isiFile(m);
     });
 })();
