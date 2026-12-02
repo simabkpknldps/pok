@@ -342,9 +342,11 @@
         };
         try {
             try { catat('Versi ekstensi: ' + chrome.runtime.getManifest().version + ' | ' + job.nama); } catch (e) { }
-            if (!job.pdfBase64 || !job.nama) throw new Error('Data DNP kosong.');
-            if (!job.pin) throw new Error('PIN TTE kosong.');
-            if (!job.ppk) throw new Error('Nama PPK kosong.');
+            const ambil = job.mode === 'ambil';      // hanya mengunduh dokumen ber-TTE dari Arsip (TTE sudah dikerjakan manual)
+            if (!job.nama) throw new Error('Nama dokumen kosong.');
+            if (!ambil && !job.pdfBase64) throw new Error('Data DNP kosong.');
+            if (!ambil && !job.pin) throw new Error('PIN TTE kosong.');
+            if (!ambil && !job.ppk) throw new Error('Nama PPK kosong.');
             if (!document.querySelector('nav, aside, header') && /login|sso|auth/i.test(location.href)) throw new Error('Belum login di Satu Kemenkeu. Login dulu di tab ini, lalu ulangi.');
             if (!/\/nadine\//.test(location.pathname)) {
                 await langkah('Membuka Nadine > TTE Eksternal', async () => {
@@ -352,6 +354,20 @@
                     if (!t) throw new Error('Menu Nadine tidak ditemukan. Buka Nadine > TTE Eksternal dulu.');
                     klik(t); await tunggu(1500);
                 });
+            }
+            if (ambil) {
+                await langkah('Halaman TTE Eksternal', async () => { await keDaftar('File TTE'); });
+                await langkah('Tab Arsip', () => keDaftar('Arsip'));
+                await langkah('Cari dokumen "' + job.nama + '" di Arsip', async () => {
+                    const b = await sampai(() => barisUntuk(job.nama), 12000);
+                    if (!b) throw new Error('Dokumen "' + job.nama + '" tidak ada di Arsip. Selesaikan TTE di Nadine lebih dulu (nama dokumen harus "' + job.nama + '").');
+                    const st = bersih(b.textContent, 400);
+                    if (!/berhasil/i.test(st)) { const ok = await sampai(() => { const x = barisUntuk(job.nama); return x && /berhasil/i.test(bersih(x.textContent, 400)); }, 60000, 500); if (!ok) throw new Error('Dokumen "' + job.nama + '" belum berstatus "Berhasil TTE".'); }
+                });
+                await langkah('Buka dokumen di Arsip (ikon mata)', () => bukaDokumen(job.nama, 'Arsip'));
+                const bb = await langkah('Download dokumen', unduh);
+                lapor({ status: 'sukses', pdf: bb, pesan: 'Dokumen ber-TTE berhasil diunduh dari Arsip.', log: log.join('\n') });
+                return;
             }
             await langkah('Halaman TTE Eksternal', async () => { await keDaftar('File TTE'); });
             // Dokumen sama sudah ada? (proses sebelumnya terhenti) - lanjutkan dari tahap yang sesuai.
