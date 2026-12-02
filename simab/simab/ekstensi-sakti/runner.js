@@ -661,18 +661,50 @@
     }
 
     // ===== Mode penuh: dipicu dari SiMAB (tanpa panel) =====
-    async function pastikanHalaman() {
+    // Membuka halaman Mencatat Perintah Bayar sendiri bila belum terbuka (v0.8.4). Urutan cara:
+    //  1) tutup dialog yang tertinggal, 2) klik menu sidebar Pembayaran > RUH Pembayaran > Mencatat Perintah Bayar
+    //  (sidebar yang menciut dibuka dulu), 3) ketik di kotak "Pencarian Menu" lalu klik hasilnya.
+    // Mengembalikan true bila halaman terbuka; bila gagal, ringkasan menu yang terlihat dicatat di job.__navLog.
+    async function pastikanHalaman(job) {
         const ada = () => /Mencatat Perintah Bayar/i.test(document.title) || document.body.innerText.includes('Detail Perintah Bayar');
+        const nav = []; if (job) job.__navLog = nav;
+        if (ada()) return true;
+        try { await tutupDialogTersisa(); } catch (e) { nav.push('dialog: ' + e.message); }
         if (ada()) return true;
         const urutan = [/^Pembayaran$/i, /^RUH Pembayaran$/i, /^Mencatat Perintah Bayar$/i];
-        const cari = (nama) => [...document.querySelectorAll('a, span')].filter(terlihat).find(x => nama.test(bersih(x.textContent, 60)) && !x.closest('.ui-dialog'));
-        let mulai = 0;
-        for (let i = urutan.length - 1; i >= 0; i--) if (cari(urutan[i])) { mulai = i; break; }     // grup yang sudah terbuka tidak diklik lagi (klik = menutup)
-        for (let i = mulai; i < urutan.length; i++) {
-            const el = cari(urutan[i]);
-            if (!el) break; klik(el); await tunggu(900);
+        const cari = (nama) => [...document.querySelectorAll('a, span, li')].filter(terlihat).find(x => nama.test(bersih(x.textContent, 60)) && !x.closest('.ui-dialog') && !x.querySelector('a, li'));
+        const bukaSidebar = async () => {      // sidebar menciut: tombol hamburger di bilah atas
+            if (cari(urutan[0]) || cari(urutan[2])) return;
+            const tg = [...document.querySelectorAll('a, button, i, span, div')].filter(terlihat).find(x => /menu-button|hamburger|sidebar-toggle|toggle-menu|layout-menu-button|menu-toggle/i.test(String(x.className || '')));
+            if (tg) { nav.push('membuka sidebar'); klik(tg); await tunggu(900); }
+        };
+        // Cara 1: sidebar
+        for (let coba = 0; coba < 2 && !ada(); coba++) {
+            await bukaSidebar();
+            let mulai = 0;
+            for (let i = urutan.length - 1; i >= 0; i--) if (cari(urutan[i])) { mulai = i; break; }     // grup yang sudah terbuka tidak diklik lagi (klik = menutup)
+            for (let i = mulai; i < urutan.length; i++) {
+                const el = cari(urutan[i]);
+                if (!el) { nav.push('menu "' + urutan[i].source + '" tidak terlihat'); break; }
+                klik(el); await tunggu(900);
+            }
+            if (await sampai(ada, 8000)) return true;
         }
-        return !!(await sampai(ada, 6000));
+        // Cara 2: kotak Pencarian Menu
+        const kotak = [...document.querySelectorAll('input[placeholder="Pencarian Menu"]')].find(terlihat) || document.querySelector('input[placeholder="Pencarian Menu"]');
+        if (kotak) {
+            nav.push('memakai Pencarian Menu');
+            for (let coba = 0; coba < 2 && !ada(); coba++) {
+                await ketik(kotak, 'Mencatat Perintah Bayar'); await tunggu(900);
+                const hasil = await sampai(() => cari(urutan[2]), 4000);
+                if (!hasil) { nav.push('hasil pencarian menu kosong'); continue; }
+                klik(hasil);
+                if (await sampai(ada, 8000)) { try { await ketik(kotak, ''); } catch (e) { } return true; }
+            }
+        } else nav.push('kotak Pencarian Menu tidak ada');
+        const menu = [...document.querySelectorAll('a')].filter(terlihat).map(x => bersih(x.textContent, 24)).filter(Boolean).slice(0, 14).join(' | ');
+        nav.push('menu yang terlihat: ' + (menu || '(kosong)') + ' | judul: ' + bersih(document.title, 50));
+        return false;
     }
     const RAGU = /RAGU|Wajib Pajak masih cocok|Tidak ada Wajib Pajak|Tidak ada baris yang cocok/i;
     async function proses(job, reqId) {
@@ -688,7 +720,7 @@
                 job.__wpDibuat = true; job.namaWP = job.buatWP.nama; job.npwp = '';
             }
             lapor({ status: 'jalan', pesan: 'Membuka form Mencatat Perintah Bayar...' });
-            if (!(await pastikanHalaman())) { lapor({ status: 'galat', pesan: 'Buka dulu menu Pembayaran > RUH Pembayaran > Mencatat Perintah Bayar di tab SAKTI.' }); return; }
+            if (!(await pastikanHalaman(job))) { lapor({ status: 'galat', pesan: 'Halaman Mencatat Perintah Bayar tidak bisa dibuka otomatis. Buka manual: Pembayaran > RUH Pembayaran > Mencatat Perintah Bayar.', log: 'Navigasi otomatis:\n' + (job.__navLog || []).join('\n') }); return; }
             job.__lapor = (t) => lapor({ status: 'jalan', pesan: t });
             if (job.perjadin) {      // perjalanan dinas (akun 524): alur E-Perjadin, tanpa detail akun
                 lapor({ status: 'jalan', pesan: 'Merekam perintah bayar perjalanan dinas (E-Perjadin)...' });
@@ -745,5 +777,5 @@
     tb.textContent = 'SiMAB: uji isi form'; tb.style.cssText = 'position:fixed;left:8px;bottom:36px;z-index:2147483000;padding:5px 10px;font:11px sans-serif;background:#16a34a;color:#fff;border:0;border-radius:8px;opacity:.9;cursor:pointer';
     tb.onclick = panel;
     if (document.body) document.body.appendChild(tb);
-    self.__skRunner = { jalankan, jalankanPerjadin, lanjutkan, buatWajibPajak, bukaMenu, proses };
+    self.__skRunner = { jalankan, jalankanPerjadin, lanjutkan, buatWajibPajak, bukaMenu, pastikanHalaman, proses };
 })();
