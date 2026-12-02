@@ -202,7 +202,7 @@ window.initTahunAnggaranLabel = initTahunAnggaranLabel;
 // ============================================================
 const DASH_KARTU = [
     { id: 'cari', label: 'Kolom pencarian kegiatan' },
-    { id: 'tanggal', label: 'Tanggal Penting (dari Info Perbendaharaan)' },
+    { id: 'tanggal', label: 'Tanggal Penting akhir tahun (otomatis tampil Nov-Des)' },
     { id: 'barang', label: 'Belanja Barang' },
     { id: 'modal', label: 'Belanja Modal' },
     { id: 'mp', label: 'Maksimum Pencairan PNBP' },
