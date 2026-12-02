@@ -80,7 +80,13 @@
         const kandidat = [...document.querySelectorAll('p-radiobutton')].filter(terlihat).find(p => { const i = p.querySelector('input'); return i && i.name === nama && labelRe.test(bersih(p.textContent, 30)); });
         if (!kandidat) throw new Error('Pilihan radio ' + labelRe + ' tidak ditemukan.');
         const i = kandidat.querySelector('input');
-        if (i.disabled) throw new Error('Pilihan radio ' + labelRe + ' terkunci.');
+        if (i.checked) return;      // sudah terpilih (mis. diisi otomatis oleh SAKTI): tidak perlu diklik
+        if (i.disabled) await sampai(() => !i.disabled || i.checked, 8000, 200);     // form baru dibuka: radio sering terkunci sebentar
+        if (i.checked) return;
+        if (i.disabled) {
+            const lain = [...document.querySelectorAll('p-radiobutton')].filter(terlihat).map(p => ({ i: p.querySelector('input'), t: bersih(p.textContent, 20) })).find(o => o.i && o.i.name === nama && o.i.checked);
+            throw new Error('Pilihan radio ' + labelRe + ' terkunci' + (lain ? ' (SAKTI sudah memilih "' + lain.t + '" dan tidak bisa diubah)' : ' dan tidak ada pilihan lain yang terpilih') + '.');
+        }
         klik(kandidat.querySelector('.ui-radiobutton-box') || kandidat.querySelector('label') || kandidat);
         await tunggu(300);
         if (!i.checked) throw new Error('Radio ' + labelRe + ' tidak terpilih.');
