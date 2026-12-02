@@ -247,12 +247,15 @@
         const dlg = await sampai(() => dialogDengan(/E-?\s*Perjadin|Uang Muka/i), 8000);
         if (!dlg) throw new Error('Popup Uang Muka E-Perjadin tidak terbuka setelah memilih Interkoneksi.');
         const target = normDok(job.perjadin.noDok), total = angka(job.perjadin.total);
-        const kolomJml = [...dlg.querySelectorAll('thead th')].findIndex(th => /jumlah/i.test(th.textContent));
-        const nilaiBaris = (o) => { const c = kolomJml >= 0 ? o.c[kolomJml] : ''; if (c && /\d/.test(c)) return c; return o.c.find(x => /^(Rp\.?\s*)?\d{1,3}(\.\d{3})+(,\d{1,2})?$/.test(x)) || ''; };
+        const hKolom = () => [...dlg.querySelectorAll('thead th')].findIndex(th => /jumlah/i.test(th.textContent));
+        const nilaiBaris = (o) => { const kolomJml = hKolom(); const c = kolomJml >= 0 ? o.c[kolomJml] : ''; if (c && /\d/.test(c)) return c; return o.c.find(x => /^(Rp\.?\s*)?\d{1,3}(\.\d{3})+(,\d{1,2})?$/.test(x)) || ''; };
         const bacaHalaman = () => [...dlg.querySelectorAll('tbody tr')].filter(terlihat).map(tr => ({ tr, c: [...tr.cells].map(td => bersih(td.textContent, 120)) })).filter(o => o.c.join('').length > 0 && !/data kosong|tidak ada data/i.test(o.c.join(' ')));
         const tombolHal = (nama) => dlg.querySelector('.ui-paginator-' + nama + ':not(.ui-state-disabled)');
+        const adaBaris = await sampai(() => bacaHalaman().length > 0, 12000, 300);   // isi tabel dimuat setelah popup terbuka
+        if (!adaBaris) catat('  tabel popup masih kosong setelah 12 dtk (kolom: ' + [...dlg.querySelectorAll('th')].map(t => bersih(t.textContent, 20)).join(' | ') + ')');
+        await tunggu(500);
         const awal = dlg.querySelector('.ui-paginator-first'); if (awal && !awal.classList.contains('ui-state-disabled')) { klik(awal); await tunggu(600); }
-        const terbaca = []; let ketemu = null, sebelumnya = '';
+        const terbaca = []; let ketemu = null, sebelumnya = null;
         for (let h = 0; h < 12 && !ketemu; h++) {
             const pg = bacaHalaman(); const ciri = pg.map(o => o.c.join('|')).join('#');
             if (ciri === sebelumnya) break; sebelumnya = ciri;
