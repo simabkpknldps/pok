@@ -219,3 +219,78 @@ html[data-tema="win95"] .kg-menu .kg-mi:hover { background: #000080 !important; 
 html[data-tema="win95"] .kg-menu .kg-mi:hover i { color: #FFFFFF !important; }
 html[data-tema="pixel"] .kg-menu { background: #FFFDF5 !important; border: 3px solid #1A1C2C !important; box-shadow: 4px 4px 0 #1A1C2C !important; }
 html[data-tema="pixel"] .kg-menu .kg-mi:hover { background: #FFE9A8 !important; }
+
+/* ================= Tema WINDOWS XP (Luna) ================= */
+html[data-tema="xp"] {
+    --sf: Tahoma, "Segoe UI", Verdana, Geneva, sans-serif;
+    --ios-blue: #245EDC; --ios-blue-press: #1941A5; --ios-blue-tint: rgba(36,94,220,0.14);
+    --ios-green: #2E8B1F; --ios-red: #C8201A; --ios-amber: #D98000;
+    --label: #0B1B3F; --label-secondary: #3D4F7C;
+    --bg-app: linear-gradient(#2F6FD6 0%, #6CA6F0 42%, #A9D0F8 54%, #6DB33F 55%, #3F8F24 100%);
+    --header-bg: linear-gradient(#FDFDFB, #ECE9D8); --sidebar-bg: linear-gradient(180deg, #7BA2E7 0%, #6375D6 100%);
+    --panel-bg: #FDFDFB; --panel-border: #7F9DB9; --divider: #B5C4DE;
+    --panel-shadow: 2px 3px 8px rgba(0,30,90,0.28); --panel-blur: none;
+    --field-bg: #FFFFFF;
+}
+html[data-tema="xp"] aside { --label: #FFFFFF; --label-secondary: #E3EAFB; border-right: 1px solid #0A3CA0 !important; }
+html[data-tema="xp"] aside .sidebar-nav-btn { color: #FFFFFF; font-weight: 600; border-radius: 4px; }
+html[data-tema="xp"] aside .sidebar-nav-btn:hover { background: rgba(255,255,255,0.22); }
+html[data-tema="xp"] aside .sidebar-nav-btn.is-active { background: #FFFFFF; color: #1941A5; box-shadow: none; }
+html[data-tema="xp"] header.h-16 { border-bottom: 2px solid #0A3CA0 !important; box-shadow: inset 0 -1px #FFFFFF; }
+html[data-tema="xp"] .ios-panel, html[data-tema="xp"] .glass-card, html[data-tema="xp"] #notif-dropdown { background: #FDFDFB !important; border: 1px solid #7F9DB9 !important; border-radius: 6px !important; box-shadow: var(--panel-shadow) !important; }
+html[data-tema="xp"] .btn-ios, html[data-tema="xp"] .btn-ios-secondary, html[data-tema="xp"] .btn-ios-danger {
+    background: linear-gradient(#FFFFFF, #ECEBE5 85%, #D6D0C5) !important; color: #0B1B3F !important; border: 1px solid #003C74 !important; border-radius: 3px !important; font-weight: 600;
+}
+html[data-tema="xp"] .btn-ios { background: linear-gradient(#5E9BF5, #245EDC 85%, #1941A5) !important; color: #FFFFFF !important; }
+html[data-tema="xp"] .btn-ios-danger { color: #A31510 !important; }
+html[data-tema="xp"] .btn-ios:hover, html[data-tema="xp"] .btn-ios-secondary:hover { box-shadow: inset 0 0 0 2px #F9B739; }
+html[data-tema="xp"] .ios-field { background: #FFFFFF !important; border: 1px solid #7F9DB9 !important; border-radius: 3px !important; }
+html[data-tema="xp"] .ios-field:focus { box-shadow: 0 0 0 2px rgba(36,94,220,0.35) !important; }
+html[data-tema="xp"] #app .ios-panel table thead th { background: linear-gradient(#FFFFFF, #ECE9D8) !important; border-bottom: 1px solid #ACA899 !important; }
+html[data-tema="xp"] #app .ios-panel table tbody tr:hover { background-color: #E7EFFC; }
+html[data-tema="xp"] .wallpaper { background: linear-gradient(#2F6FD6 0%, #6CA6F0 42%, #A9D0F8 54%, #6DB33F 55%, #3F8F24 100%) !important; }
+html[data-tema="xp"] .wallpaper::before, html[data-tema="xp"] .wallpaper::after { background: rgba(255,255,255,0.25); }
+html[data-tema="xp"] ::-webkit-scrollbar-thumb { background: #C1D2F5; border: 1px solid #7F9DB9; border-radius: 3px; }
+html[data-tema="xp"] .kg-menu { border: 1px solid #7F9DB9 !important; border-radius: 3px !important; box-shadow: 3px 3px 6px rgba(0,0,0,0.3) !important; }
+html[data-tema="xp"] .kg-menu .kg-mi:hover { background: #316AC5 !important; color: #FFFFFF !important; }
+html[data-tema="xp"] .kg-menu .kg-mi:hover i { color: #FFFFFF !important; }
+html[data-tema="xp"] #tema-kotak { border: 1px solid #0A3CA0; border-radius: 8px 8px 4px 4px; padding: 0 0 16px; overflow: hidden; background: #ECE9D8; }
+html[data-tema="xp"] #tema-kotak h3 { background: linear-gradient(#3C86F0, #0A50D8 60%, #0A3FB5); color: #FFFFFF; margin: 0 0 12px; padding: 8px 12px; font-size: 13px; }
+html[data-tema="xp"] #tema-kotak p, html[data-tema="xp"] .tema-pil, html[data-tema="xp"] #tema-tutup { margin-left: 14px; margin-right: 14px; }
+html[data-tema="xp"] #tema-tutup { width: calc(100% - 28px) !important; }
+html[data-tema="xp"] .tema-kartu { background: #FDFDFB; border: 1px solid #7F9DB9; border-radius: 4px; }
+html[data-tema="xp"] [aria-label="Dashboard Pimpinan"] { background: var(--bg-app) !important; background-attachment: fixed; }
+html[data-tema="xp"] [aria-label="Dashboard Pimpinan"] [style*="background:#fff"] { background: #FDFDFB !important; border: 1px solid #7F9DB9 !important; box-shadow: var(--panel-shadow); }
+html[data-tema="xp"] [aria-label="Dashboard Pimpinan"] [style*="background:#0071e3"] { background: linear-gradient(#5E9BF5, #245EDC) !important; border: 1px solid #003C74 !important; }
+
+/* ================= Tema LINUX (gaya Ubuntu / Yaru) ================= */
+html[data-tema="linux"] {
+    --sf: Ubuntu, Cantarell, "Noto Sans", "Segoe UI", sans-serif;
+    --ios-blue: #E95420; --ios-blue-press: #C34113; --ios-blue-tint: rgba(233,84,32,0.14);
+    --ios-green: #0E8420; --ios-red: #C7162B; --ios-amber: #D98200;
+    --label: #2B2B2B; --label-secondary: #6B6764;
+    --bg-app: #E9E7E4;
+    --header-bg: #F6F5F4; --sidebar-bg: linear-gradient(180deg, #3B0A2E 0%, #2C001E 100%);
+    --panel-bg: #FFFFFF; --panel-border: #DAD6D1; --divider: #DAD6D1;
+    --panel-shadow: 0 1px 2px rgba(0,0,0,0.08), 0 2px 8px rgba(0,0,0,0.05); --panel-blur: none;
+    --field-bg: #FFFFFF;
+}
+html[data-tema="linux"] aside { --label: #FFFFFF; --label-secondary: #CDB8C7; border-right: 0 !important; }
+html[data-tema="linux"] aside .sidebar-nav-btn { color: #F2E8EF; }
+html[data-tema="linux"] aside .sidebar-nav-btn:hover { background: rgba(255,255,255,0.1); }
+html[data-tema="linux"] aside .sidebar-nav-btn.is-active { background: #E95420; color: #FFFFFF; }
+html[data-tema="linux"] header.h-16 { border-bottom: 1px solid #CDC7C2 !important; }
+html[data-tema="linux"] .ios-panel { border-radius: 10px !important; }
+html[data-tema="linux"] .btn-ios-secondary { background: #F6F5F4 !important; color: #2B2B2B !important; border: 1px solid #CDC7C2 !important; border-radius: 8px !important; }
+html[data-tema="linux"] .btn-ios { border-radius: 8px !important; }
+html[data-tema="linux"] .ios-field { background: #FFFFFF !important; border: 1px solid #CDC7C2 !important; border-radius: 8px !important; }
+html[data-tema="linux"] .ios-field:focus { border-color: #E95420 !important; box-shadow: 0 0 0 3px rgba(233,84,32,0.25) !important; }
+html[data-tema="linux"] #app .ios-panel table thead th { background: #F6F5F4 !important; }
+html[data-tema="linux"] #app .ios-panel table tbody tr:hover { background-color: #F6F5F4; }
+html[data-tema="linux"] .wallpaper { background: radial-gradient(900px 600px at 15% 0%, #77216F 0%, rgba(119,33,111,0) 70%), linear-gradient(145deg, #5E2750 0%, #E95420 100%) !important; }
+html[data-tema="linux"] .wallpaper::before, html[data-tema="linux"] .wallpaper::after { display: none; }
+html[data-tema="linux"] ::-webkit-scrollbar-thumb { background: #B9B3AD; }
+html[data-tema="linux"] .kg-menu .kg-mi:hover { background: #F0EEEC !important; }
+html[data-tema="linux"] #tema-kotak { border-radius: 14px; }
+html[data-tema="linux"] [aria-label="Dashboard Pimpinan"] { background: #E9E7E4 !important; }
+html[data-tema="linux"] [aria-label="Dashboard Pimpinan"] [style*="background:#0071e3"] { background: #E95420 !important; }
