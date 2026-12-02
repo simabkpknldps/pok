@@ -60,7 +60,7 @@
                 }
             };
             window.addEventListener('message', dengar);
-            const t1 = setTimeout(() => { if (!acked) akhir(tolak, Object.assign(new Error('Ekstensi SAKTI tidak merespons. Pastikan ekstensi versi 0.9.0 atau lebih baru terpasang (Pengaturan > Add-on), lalu muat ulang halaman SiMAB.'), { log: '' })); }, 6000);
+            const t1 = setTimeout(() => { if (!acked) akhir(tolak, Object.assign(new Error('Ekstensi SAKTI tidak merespons. Pastikan ekstensi versi 0.9.1 atau lebih baru terpasang dan dimuat ulang di halaman ekstensi, lalu tekan Ctrl+F5 di halaman SiMAB.'), { log: '' })); }, 15000);
             const t2 = setTimeout(() => akhir(tolak, Object.assign(new Error('Proses TTE melewati batas waktu 8 menit. Periksa tab Satu Kemenkeu.'), { log: '' })), 8 * 60 * 1000);
             const job = { nama: 'DNP ' + opsi.noSt, deskripsi: 'DNP ' + opsi.noSt, ppk: opsi.ppk, pin: opsi.pin, pdfBase64: keB64(opsi.pdf) };
             window.postMessage({ simabCmd: 'tte-dnp', reqId, job }, location.origin);
