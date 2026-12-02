@@ -65,6 +65,7 @@
     window.renderTanggalPenting = async function (container) {
         try {
             if (typeof window.dashKartuTampil === 'function' && !window.dashKartuTampil('tanggal')) return;
+            if (new Date().getMonth() < 10) return;   // hanya periode akhir tahun: otomatis tampil November - Desember
             await waitSupabaseAuthReady();
             const { data, error } = await sb.from('info_perbendaharaan').select('kelompok,label,isi').eq('jenis', 'jadwal');
             if (error || !data) return;
