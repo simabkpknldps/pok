@@ -23,7 +23,7 @@ Job dengan `perjadin: {noDok, total}` memakai alur lain (`jalankanPerjadin`): Re
 Bila tab SAKTI sedang di halaman lain, runner membuka Mencatat Perintah Bayar sendiri sebelum merekam: menutup dialog yang tertinggal, membuka sidebar yang menciut, mengklik Pembayaran > RUH Pembayaran > Mencatat Perintah Bayar, dan bila menu tidak terlihat memakai kotak Pencarian Menu. Bila tetap gagal, log menampilkan menu yang terlihat untuk diagnosa.
 
 ## TTE otomatis DNP (v0.9.0)
-Untuk perjalanan dinas (akun 524), DNP yang diunggah ke popup "Kirim ke SAKTI" di SiMAB dicek: bila belum memuat tulisan "Ditandatangani secara elektronik", muncul pilihan **TTE otomatis** (atau "Lanjut tanpa TTE" untuk jalan manual lama).
+Untuk perjalanan dinas (akun 524), DNP yang diunggah ke popup "Kirim ke SAKTI" di SiMAB dicek: bila belum memiliki tanda tangan digital (DS) sungguhan (tulisan "Ditandatangani secara elektronik" ada di semua DNP, jadi tidak dipakai; yang dicek struktur tanda tangan PDF), muncul pilihan **TTE otomatis** (atau "Lanjut tanpa TTE" untuk jalan manual lama).
 
 Alur TTE otomatis, dikerjakan ekstensi di tab Satu Kemenkeu (`tte.js`, `tte-hook.js`):
 1. SiMAB menstempel nomor ST (mis. `ST-2162/KNL.1401/2026`) di kanan atas halaman 1 DNP.
