@@ -494,6 +494,7 @@ async function initDashboardPage() {
         bindRpdBerjalanEvents();
         bindRekapSpmEvents(rekapSpmData);
         syncSpmCardHeight();
+        if (window.renderTanggalPenting) window.renderTanggalPenting(container);
     } catch (e) {
         console.error('Dashboard error:', e);
         const errorMsg = e.message || 'Gagal memuat dashboard';
