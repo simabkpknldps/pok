@@ -28,7 +28,11 @@ chrome.runtime.onMessage.addListener((msg, sender, balas) => {
             try { await chrome.tabs.sendMessage(id, { type: msg.type === 'kirim-sakti' ? 'jalankan-penuh' : 'lanjut-penuh', job: msg.job, reqId: msg.reqId }); balas({ ok: true }); }
             catch (e) { balas({ ok: false, pesan: 'Tab SAKTI belum memuat ekstensi terbaru. Muat ulang (F5) tab SAKTI lalu coba lagi.' }); }
         } else if (msg && msg.type === 'tte-dnp') {
-            balas(await mulaiTte(msg, sender));
+            balas({ ok: true });      // jawab segera (membuka tab Satu Kemenkeu bisa lama); kegagalan dilaporkan lewat tte-hasil
+            mulaiTte(msg, sender).then(async (r) => {
+                if (r && r.ok) return;
+                try { const tabs = await chrome.tabs.query({ url: 'https://*.github.io/*' }); tabs.forEach(t => chrome.tabs.sendMessage(t.id, { type: 'tte-hasil', reqId: msg.reqId, status: 'galat', pesan: (r && r.pesan) || 'Gagal memulai TTE.', log: '' }).catch(() => { })); } catch (e) { }
+            });
         } else if (msg && msg.type === 'tte-hasil' && sender.tab) {
             try { const tabs = await chrome.tabs.query({ url: 'https://*.github.io/*' }); tabs.forEach(t => chrome.tabs.sendMessage(t.id, msg).catch(() => { })); } catch (e) { }
             if (msg.status === 'sukses' || msg.status === 'galat') { await kembaliKeSimab(msg.reqId); }
