@@ -1,0 +1,314 @@
+/**
+ * tte.js - jalan di satu.kemenkeu.go.id (Nadine > TTE Eksternal).
+ * Mengerjakan, atas perintah SiMAB, langkah yang selama ini manual:
+ *   unggah DNP (nama "DNP <nomor ST>") -> simpan -> ikon mata -> TTE File (PIN) -> tab Arsip -> ikon mata
+ *   -> Tambah Penandatangan (pegawai internal, nama PPK) -> centang, simpan -> Download.
+ * PIN hanya ada di memori selama proses; tidak disimpan dan tidak dicatat di log.
+ * Halaman dicari lewat teks tombol (bukan kelas CSS) supaya tahan perubahan tampilan; tiap kegagalan
+ * menyertakan ringkasan isi layar agar bisa diperbaiki.
+ */
+(function () {
+    if (window.__simabTte) return; window.__simabTte = true;
+    const tunggu = (ms) => new Promise(r => setTimeout(r, ms));
+    const bersih = (t, n) => String(t == null ? '' : t).replace(/\s+/g, ' ').trim().slice(0, n || 200);
+    const terlihat = (el) => { if (!el || !el.getBoundingClientRect) return false; const r = el.getBoundingClientRect(); if (r.width < 1 || r.height < 1) return false; const s = getComputedStyle(el); return s.visibility !== 'hidden' && s.display !== 'none' && s.opacity !== '0'; };
+    async function sampai(fn, ms, langkah) { const t0 = Date.now(); while (Date.now() - t0 < (ms || 5000)) { let v = null; try { v = fn(); } catch (e) { } if (v) return v; await tunggu(langkah || 150); } return null; }
+    let log = [];
+    const catat = (t) => { log.push(String(t)); const el = document.getElementById('sk-tte-log'); if (el) { el.textContent = log.join('\n'); el.scrollTop = el.scrollHeight; } };
+
+    function klik(el) {
+        try { el.scrollIntoView({ block: 'center' }); } catch (e) { }
+        const o = { bubbles: true, cancelable: true, view: window };
+        ['pointerdown', 'mousedown', 'pointerup', 'mouseup'].forEach(t => { try { el.dispatchEvent(new (t.startsWith('pointer') ? PointerEvent : MouseEvent)(t, o)); } catch (e) { } });
+        try { el.click(); } catch (e) { el.dispatchEvent(new MouseEvent('click', o)); }
+    }
+    function setNilai(el, v) {
+        el.focus();
+        const proto = el.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+        Object.getOwnPropertyDescriptor(proto, 'value').set.call(el, v);
+        ['input', 'change'].forEach(t => el.dispatchEvent(new Event(t, { bubbles: true })));
+        el.dispatchEvent(new Event('blur', { bubbles: true }));
+    }
+    async function ketik(el, teks) {          // per karakter: kolom pencarian/autocomplete biasanya menunggu input bertahap
+        el.focus();
+        const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+        set.call(el, ''); el.dispatchEvent(new Event('input', { bubbles: true }));
+        let s = '';
+        for (const ch of String(teks)) {
+            el.dispatchEvent(new KeyboardEvent('keydown', { key: ch, bubbles: true }));
+            s += ch; set.call(el, s);
+            el.dispatchEvent(new InputEvent('input', { data: ch, inputType: 'insertText', bubbles: true }));
+            el.dispatchEvent(new KeyboardEvent('keyup', { key: ch, bubbles: true }));
+            await tunggu(25);
+        }
+        el.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+
+    // ---- pencarian elemen lewat teks ----
+    const KLIKABEL = 'button, a, [role=button], [role=tab], [role=menuitem], [role=option], [role=radio], [role=checkbox], input[type=button], input[type=submit], label, li, .btn, .tab, .nav-link';
+    const teksEl = (el) => bersih(el.value && /^(button|submit)$/.test(el.type || '') ? el.value : el.textContent, 120);
+    function dialogAtas() {
+        const sel = '[role=dialog], [aria-modal=true], .modal.show, .modal-dialog, .v-dialog, .v-overlay__content, .q-dialog, .mat-dialog-container, .swal2-popup, .ant-modal, .el-dialog, .MuiDialog-paper, .p-dialog, .ui-dialog, .cdk-overlay-pane, [class*=modal], [class*=Modal], [class*=dialog], [class*=Dialog]';
+        const arr = [...document.querySelectorAll(sel)].filter(terlihat).filter(d => d.querySelector('input, textarea, button, select, a'));
+        // Ambil yang paling dalam dari yang terakhir: pembungkus (backdrop) sering ikut cocok.
+        const sempit = arr.filter(d => !arr.some(x => x !== d && d.contains(x)));
+        return sempit.length ? sempit[sempit.length - 1] : null;
+    }
+    function cariTeks(re, root, opsi) {
+        const r = root || document, o = opsi || {};
+        const semua = [...r.querySelectorAll(KLIKABEL)].filter(terlihat).filter(el => re.test(teksEl(el)));
+        if (semua.length) return o.semua ? semua : semua.sort((a, b) => teksEl(a).length - teksEl(b).length)[0];
+        const leaf = [...r.querySelectorAll('span, div, p, b, strong, td, th, h1, h2, h3, h4, h5, small')].filter(terlihat).filter(el => re.test(bersih(el.textContent, 120)) && ![...el.children].some(c => re.test(bersih(c.textContent, 120))));
+        return o.semua ? leaf : (leaf[0] || null);
+    }
+    async function tekan(re, ms, root, nama) {
+        const el = await sampai(() => cariTeks(re, typeof root === 'function' ? root() : root), ms || 6000);
+        if (!el) throw new Error('"' + (nama || re) + '" tidak ditemukan.');
+        klik(el.closest && el.closest(KLIKABEL) && !el.matches(KLIKABEL) ? el.closest(KLIKABEL) : el);
+        return el;
+    }
+    function ringkas() {      // ringkasan layar untuk diagnosis (tanpa isi isian)
+        const d = dialogAtas(), r = d || document;
+        const btn = [...r.querySelectorAll('button, a, [role=button], [role=tab], input[type=button], input[type=submit]')].filter(terlihat).map(e => teksEl(e)).filter(Boolean).slice(0, 25);
+        const inp = [...r.querySelectorAll('input, textarea, select')].filter(terlihat).map(e => (e.type || e.tagName.toLowerCase()) + (e.placeholder ? '[' + e.placeholder + ']' : '') + (e.getAttribute('aria-label') ? '{' + e.getAttribute('aria-label') + '}' : '')).slice(0, 12);
+        return 'url=' + location.pathname + location.search + ' | ' + (d ? 'dialog: ' + bersih(d.textContent, 260) : 'tanpa dialog') + ' | tombol: ' + btn.join(' / ') + ' | isian: ' + inp.join(', ');
+    }
+    const kataPesan = /\b(gagal|salah|invalid|tidak valid|tidak sesuai|ditolak|error|expired|kedaluwarsa|terkunci|diblokir)\b/i;
+    function pesanGalat() {
+        const sel = '[role=alert], .toast, .snackbar, .v-snackbar, .swal2-popup, .Toastify, .alert, .alert-danger, .notification, .q-notification, .ant-message, .ant-notification, .el-message, .p-toast, .mat-snack-bar-container, .toast-message, [class*=toast], [class*=Toast], [class*=snack], [class*=error], [class*=invalid]';
+        const el = [...document.querySelectorAll(sel)].filter(terlihat).map(e => bersih(e.textContent, 200)).find(t => t && kataPesan.test(t));
+        return el || '';
+    }
+
+    // ---- baris daftar & ikon aksi ----
+    function barisUntuk(teks) {
+        const kunci = bersih(teks).toLowerCase();
+        const cocok = [...document.querySelectorAll('tr, [role=row], li, .v-data-table__tr, .row, [class*=row], [class*=item]')].filter(terlihat).filter(el => bersih(el.textContent, 400).toLowerCase().includes(kunci));
+        const sempit = cocok.filter(el => !cocok.some(x => x !== el && el.contains(x)));
+        return sempit.find(el => el.querySelector('button, a, svg, i, [role=button]')) || sempit[0] || null;
+    }
+    const bahaya = /trash|delete|hapus|remove|bin\b|danger|\bdel\b/i;
+    function merah(el) { const m = getComputedStyle(el).color.match(/\d+/g); if (!m) return false; const [r, g, b] = m.map(Number); return r > 170 && g < 90 && b < 90; }
+    function ikonMata(baris) {
+        const br = baris.getBoundingClientRect();
+        const cand = [...baris.querySelectorAll('button, a, [role=button], svg, i, [class*=icon], mat-icon, span.material-icons')].filter(terlihat).map(e => (e.closest('button, a, [role=button]') || e)).filter((e, i, a) => a.indexOf(e) === i)
+            .filter(e => e.getBoundingClientRect().left > br.left + br.width * 0.55 && !bahaya.test(e.outerHTML.slice(0, 400)) && !merah(e) && !(e.querySelector && [...e.querySelectorAll('*')].some(c => merah(c))));
+        const eksplisit = cand.find(e => /eye|view|lihat|detail|visibility|preview/i.test(e.outerHTML.slice(0, 400) + (e.getAttribute('title') || '')));
+        return eksplisit || cand.sort((a, b) => a.getBoundingClientRect().left - b.getBoundingClientRect().left)[0] || null;
+    }
+    async function bukaDokumen(nama, tab) {
+        const baris = await sampai(() => barisUntuk(nama), 12000);
+        if (!baris) throw new Error('Baris "' + nama + '" tidak ada di daftar' + (tab ? ' tab ' + tab : '') + '.');
+        const ikon = ikonMata(baris); if (!ikon) throw new Error('Ikon mata pada baris "' + nama + '" tidak ditemukan.');
+        klik(ikon);
+        const ok = await sampai(() => cariTeks(/^(TTE File|Download|Ubah File Utama)$/i), 12000);
+        if (!ok) throw new Error('Halaman dokumen tidak terbuka setelah menekan ikon mata.');
+    }
+    async function keDaftar(tab) {          // kembali ke Nadine > TTE Eksternal, lalu pilih tab (File TTE / Arsip)
+        if (!/tte-eksternal/.test(location.pathname)) {
+            const kembali = cariTeks(/^Kembali$/i);
+            if (kembali) { klik(kembali); await tunggu(800); }
+            if (!/tte-eksternal/.test(location.pathname) || !cariTeks(/^(File TTE|Arsip)$/)) { const m = cariTeks(/^TTE Eksternal\b/i, document.querySelector('nav, aside, [class*=sidebar], [class*=menu]') || document); if (m) { klik(m); await tunggu(800); } }
+        } else if (cariTeks(/^Kembali$/i) && !cariTeks(/^Tambah File$/i)) { klik(cariTeks(/^Kembali$/i)); await tunggu(800); }
+        const t = await sampai(() => { const a = cariTeks(new RegExp('^' + tab + '$', 'i'), null, { semua: true }); return a && a.find(x => x.getBoundingClientRect().top < 320 && !x.closest('nav, aside, [class*=sidebar]')); }, 8000);
+        if (!t) throw new Error('Tab "' + tab + '" tidak ditemukan di halaman TTE Eksternal.');
+        klik(t); await tunggu(900);
+    }
+
+    // ---- upload ----
+    const b64ke = (b64) => { const s = atob(b64), u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return u; };
+    function labelDari(el) {
+        const a = [el.getAttribute('aria-label'), el.placeholder, el.name, el.id];
+        if (el.id) { const l = document.querySelector('label[for="' + CSS.escape(el.id) + '"]'); if (l) a.push(l.textContent); }
+        let p = el.parentElement; for (let i = 0; i < 3 && p; i++, p = p.parentElement) { const l = p.querySelector('label'); if (l && !l.contains(el)) { a.push(l.textContent); break; } }
+        return bersih(a.filter(Boolean).join(' '), 120).toLowerCase();
+    }
+    async function unggah(job) {
+        await tekan(/^\+?\s*Tambah File$/i, 8000, null, 'Tambah File');
+        const dlg = await sampai(() => dialogAtas(), 6000);
+        if (!dlg) throw new Error('Dialog Tambah File tidak terbuka. ' + ringkas());
+        let fi = await sampai(() => dlg.querySelector('input[type=file]') || document.querySelector('input[type=file]'), 3000);
+        if (!fi) { const pilih = cariTeks(/pilih file|browse|unggah|upload|telusuri/i, dlg); if (pilih) { klik(pilih); } fi = await sampai(() => dlg.querySelector('input[type=file]') || document.querySelector('input[type=file]'), 3000); }
+        const file = new File([b64ke(job.pdfBase64)], job.nama + '.pdf', { type: 'application/pdf' });
+        const dt = new DataTransfer(); dt.items.add(file);
+        if (fi) { fi.files = dt.files; fi.dispatchEvent(new Event('input', { bubbles: true })); fi.dispatchEvent(new Event('change', { bubbles: true })); catat('  file dimasukkan lewat kolom file'); }
+        else {
+            const zona = cariTeks(/seret|drop|drag|tarik|upload|unggah/i, dlg) || dlg;
+            ['dragenter', 'dragover', 'drop'].forEach(t => zona.dispatchEvent(new DragEvent(t, { bubbles: true, cancelable: true, dataTransfer: dt })));
+            catat('  file dijatuhkan ke area upload (kolom file tidak ada)');
+        }
+        await tunggu(700);
+        const isian = [...dlg.querySelectorAll('input:not([type=file]):not([type=hidden]):not([type=checkbox]):not([type=radio]), textarea')].filter(terlihat);
+        if (!isian.length) throw new Error('Kolom Nama File / Deskripsi tidak ada di dialog. ' + ringkas());
+        const nm = isian.find(e => /nama/.test(labelDari(e))) || isian[0];
+        const ds = isian.find(e => e !== nm && /deskripsi|uraian|keterangan|description/.test(labelDari(e))) || isian.find(e => e !== nm);
+        setNilai(nm, job.nama); if (ds) setNilai(ds, job.deskripsi || job.nama);
+        await tunggu(400);
+        if (bersih(nm.value) !== bersih(job.nama)) throw new Error('Kolom nama tidak menerima nilai (berisi: ' + nm.value + ').');
+        await tekan(/^Simpan$/i, 4000, dlg, 'Simpan');
+        const tutup = await sampai(() => !document.contains(dlg) || !terlihat(dlg), 15000);
+        const g = pesanGalat(); if (g) throw new Error('Penyimpanan ditolak: ' + g);
+        if (!tutup) throw new Error('Dialog Tambah File masih terbuka setelah Simpan. ' + ringkas());
+    }
+
+    // ---- TTE ----
+    async function tteFile(job) {
+        await tekan(/^TTE File$/i, 8000, null, 'TTE File');
+        const dlg = await sampai(() => { const d = dialogAtas(); return d && d.querySelector('input') ? d : null; }, 8000);
+        const pin = (dlg && [...dlg.querySelectorAll('input')].filter(terlihat).find(e => e.type === 'password' || /pin|passphrase|sandi|otp/.test(labelDari(e)))) || [...document.querySelectorAll('input[type=password]')].filter(terlihat)[0];
+        if (!pin) throw new Error('Kolom PIN TTE tidak ditemukan. ' + ringkas());
+        setNilai(pin, job.pin); await tunggu(300);
+        if (!pin.value) throw new Error('Kolom PIN tidak menerima isian.');
+        const root = dlg || document;
+        const tombol = [...root.querySelectorAll('button, [role=button], input[type=submit]')].filter(terlihat).filter(b => !/batal|tutup|cancel|close|kembali|lihat/i.test(teksEl(b)) && /(tte|tanda ?tangan|tandatangani|kirim|proses|konfirmasi|submit|^ok$|simpan|lanjut|sign)/i.test(teksEl(b)));
+        const tb = tombol.find(b => /^(tte( file)?|tandatangani|konfirmasi|sign)$/i.test(teksEl(b))) || tombol[0];
+        if (!tb) throw new Error('Tombol konfirmasi PIN tidak ditemukan. ' + ringkas());
+        catat('  PIN diisi (disembunyikan), menekan "' + teksEl(tb) + '"');
+        klik(tb);
+        // Satu kali percobaan saja: PIN salah berulang bisa mengunci akun TTE.
+        const hasil = await sampai(() => { const g = pesanGalat(); if (g) return { g }; if (!document.contains(pin) || !terlihat(pin)) return { ok: true }; return null; }, 90000, 300);
+        if (!hasil) throw new Error('Tidak ada tanggapan setelah PIN dimasukkan (90 detik). Periksa layar Satu Kemenkeu. ' + ringkas());
+        if (hasil.g) throw new Error('TTE ditolak: ' + hasil.g + ' (PIN tidak dicoba ulang otomatis).');
+        await tunggu(1500);
+        const g2 = pesanGalat(); if (g2) throw new Error('TTE ditolak: ' + g2);
+    }
+
+    // ---- penandatangan ----
+    async function tambahPenandatangan(job) {
+        let tb = cariTeks(/^\+?\s*Tambah Penandatangan$/i);
+        if (!tb) { const tab = cariTeks(/^Penandatanganan\b/i); if (tab) { klik(tab); await tunggu(700); } tb = await sampai(() => cariTeks(/^\+?\s*Tambah Penandatangan$/i), 6000); }
+        if (!tb) throw new Error('Tombol "Tambah Penandatangan" tidak ditemukan. ' + ringkas());
+        klik(tb);
+        const dlg = await sampai(() => dialogAtas(), 6000);
+        const root = dlg || document;
+        const internal = await sampai(() => cariTeks(/^Pegawai Internal$/i, root) || cariTeks(/^Internal$/i, root), 3000);
+        if (internal) { klik(internal); await tunggu(600); catat('  memilih Pegawai Internal'); }
+        else {
+            const sel = [...root.querySelectorAll('select')].find(s => [...s.options].some(o => /internal/i.test(o.textContent)));
+            if (sel) { const o = [...sel.options].find(o => /internal/i.test(o.textContent)); sel.value = o.value; sel.dispatchEvent(new Event('change', { bubbles: true })); await tunggu(500); catat('  memilih Pegawai Internal (select)'); }
+            else catat('  opsi "Pegawai Internal" tidak ada (mungkin sudah bawaan); lanjut ke pencarian nama');
+        }
+        const cari = await sampai(() => [...(dlg || document).querySelectorAll('input:not([type=checkbox]):not([type=radio]):not([type=file]):not([type=hidden]), textarea')].filter(terlihat).find(e => /cari|nama|pegawai|search|nip|pilih|ketik/.test(labelDari(e)) || e.type === 'search') || [...(dlg || document).querySelectorAll('input[type=text], input:not([type])')].filter(terlihat)[0], 4000);
+        if (!cari) throw new Error('Kolom pencarian pegawai tidak ditemukan. ' + ringkas());
+        const kata = bersih(job.ppk).toLowerCase().split(' ').filter(Boolean);
+        const kecocokan = () => [...document.querySelectorAll('[role=option], li, tr, [role=row], .v-list-item, .mat-option, .ant-select-item, .dropdown-item, [class*=option], [class*=item], label')].filter(terlihat).filter(e => { const t = bersih(e.textContent, 300).toLowerCase(); return kata.every(k => t.includes(k)); }).filter((e, i, a) => !a.some(x => x !== e && e.contains(x)));
+        await ketik(cari, job.ppk);
+        let opsi = await sampai(() => { const c = kecocokan().filter(e => !e.contains(cari)); return c.length ? c : null; }, 10000);
+        if (!opsi) { await ketik(cari, kata[0] || job.ppk); opsi = await sampai(() => { const c = kecocokan().filter(e => !e.contains(cari)); return c.length ? c : null; }, 8000); }
+        if (!opsi) throw new Error('Pegawai "' + job.ppk + '" tidak muncul di hasil pencarian. ' + ringkas());
+        if (opsi.length > 1) catat('  ' + opsi.length + ' hasil cocok; memakai yang pertama: ' + bersih(opsi[0].textContent, 90));
+        const pilih = opsi[0], cb = pilih.querySelector('input[type=checkbox], input[type=radio], [role=checkbox]');
+        klik(cb || pilih); await tunggu(500);
+        // "centang": bila ada kotak centang yang belum tercentang di dialog, centang (satu baris hasil)
+        const kotak = [...(dlg || document).querySelectorAll('input[type=checkbox], [role=checkbox]')].filter(terlihat);
+        const belum = kotak.filter(c => !(c.checked || c.getAttribute('aria-checked') === 'true'));
+        if (belum.length && kotak.length <= 2) { klik(belum[0]); await tunggu(400); catat('  mencentang pegawai'); }
+        await tekan(/^Simpan$/i, 5000, dlg || document, 'Simpan');
+        await sampai(() => !dlg || !document.contains(dlg) || !terlihat(dlg), 12000);
+        const g = pesanGalat(); if (g) throw new Error('Penandatangan ditolak: ' + g);
+        await tunggu(1200);
+    }
+
+    // ---- download ----
+    let hookTunggu = null, hookCatatan = [];
+    window.addEventListener('message', (e) => {
+        if (e.source !== window || !e.data || !e.data.simabTteHook) return;
+        const m = e.data;
+        if (m.jenis === 'catatan') hookCatatan.push(m.catatan);
+        else if (hookTunggu) hookTunggu(m);
+    });
+    async function ambilUrl(url) {
+        const r = await fetch(url, { credentials: 'include' });
+        const b = await r.arrayBuffer(), u = new Uint8Array(b);
+        if (String.fromCharCode.apply(null, u.slice(0, 5)).indexOf('%PDF') !== 0) throw new Error('tautan bukan PDF (' + r.status + ')');
+        let s = ''; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000));
+        return btoa(s);
+    }
+    async function unduh() {
+        const tabUtama = cariTeks(/^File Utama$/i); if (tabUtama) { klik(tabUtama); await tunggu(600); }
+        hookCatatan = [];
+        const tunggu_ = new Promise((ok) => { hookTunggu = ok; });
+        window.postMessage({ simabTteCmd: 'arm' }, '*');
+        await tunggu(250);      // pesan arm diproses di tugas berikutnya; klik Download tidak boleh mendahuluinya
+        try {
+            await tekan(/^Download$/i, 6000, null, 'Download');
+            const m = await Promise.race([tunggu_, tunggu(45000).then(() => null)]);
+            if (!m) throw new Error('Berkas hasil TTE tidak tertangkap setelah menekan Download.' + (hookCatatan.length ? ' Jejak: ' + hookCatatan.slice(-5).join(' ; ') : ''));
+            if (m.jenis === 'pdf') return m.base64;
+            if (m.jenis === 'url') return await ambilUrl(m.url);
+            throw new Error('jenis tangkapan tidak dikenal');
+        } finally { window.postMessage({ simabTteCmd: 'disarm' }, '*'); hookTunggu = null; }
+    }
+
+    // ---- alur utama ----
+    let sibuk = false;
+    async function proses(job, reqId) {
+        const lapor = (o) => { try { chrome.runtime.sendMessage(Object.assign({ type: 'tte-hasil', reqId }, o)); } catch (e) { } };
+        if (sibuk) { lapor({ status: 'galat', pesan: 'Masih ada proses TTE yang berjalan.' }); return; }
+        sibuk = true; log = [];
+        let langkahKini = '';
+        const langkah = async (nama, fn) => {
+            langkahKini = nama; catat('▶ ' + nama); lapor({ status: 'jalan', pesan: nama });
+            try { const v = await fn(); catat('✓ ' + nama + (typeof v === 'string' && v.length < 80 ? ' (' + v + ')' : '')); return v; }
+            catch (e) { catat('✗ ' + (e.message || e)); throw e; }
+        };
+        try {
+            try { catat('Versi ekstensi: ' + chrome.runtime.getManifest().version + ' | ' + job.nama); } catch (e) { }
+            if (!job.pdfBase64 || !job.nama) throw new Error('Data DNP kosong.');
+            if (!job.pin) throw new Error('PIN TTE kosong.');
+            if (!job.ppk) throw new Error('Nama PPK kosong.');
+            if (!document.querySelector('nav, aside, header') && /login|sso|auth/i.test(location.href)) throw new Error('Belum login di Satu Kemenkeu. Login dulu di tab ini, lalu ulangi.');
+            if (!/\/nadine\//.test(location.pathname)) {
+                await langkah('Membuka Nadine > TTE Eksternal', async () => {
+                    const t = await sampai(() => cariTeks(/^Nadine$/i) || cariTeks(/^TTE Eksternal\b/i), 6000);
+                    if (!t) throw new Error('Menu Nadine tidak ditemukan. Buka Nadine > TTE Eksternal dulu.');
+                    klik(t); await tunggu(1500);
+                });
+            }
+            await langkah('Halaman TTE Eksternal', async () => { await keDaftar('File TTE'); });
+            // Dokumen sama sudah ada? (proses sebelumnya terhenti) - lanjutkan dari tahap yang sesuai.
+            let tahap = 'baru';
+            if (barisUntuk(job.nama)) tahap = 'ada-file';
+            else { await keDaftar('Arsip'); if (barisUntuk(job.nama)) tahap = 'ada-arsip'; await keDaftar('File TTE'); }
+            if (tahap !== 'baru') catat('• Dokumen "' + job.nama + '" sudah ada di ' + (tahap === 'ada-arsip' ? 'Arsip' : 'File TTE') + ': melanjutkan dari sana.');
+            if (tahap === 'baru') await langkah('Unggah DNP "' + job.nama + '"', () => unggah(job));
+            if (tahap !== 'ada-arsip') {
+                const barisFile = barisUntuk(job.nama);
+                const sudahTte = barisFile && !/belum di tte/i.test(bersih(barisFile.textContent, 400)) && /tte/i.test(bersih(barisFile.textContent, 400));
+                if (!sudahTte) {
+                    await langkah('Buka dokumen (ikon mata)', () => bukaDokumen(job.nama, 'File TTE'));
+                    await langkah('TTE File (PIN)', () => tteFile(job));
+                } else catat('• Dokumen sudah di-TTE: melewati tahap PIN.');
+                await langkah('Tab Arsip', () => keDaftar('Arsip'));
+            } else await langkah('Tab Arsip', () => keDaftar('Arsip'));
+            await langkah('Buka dokumen di Arsip (ikon mata)', () => bukaDokumen(job.nama, 'Arsip'));
+            await langkah('Tambah penandatangan: ' + job.ppk, () => tambahPenandatangan(job));
+            const b64 = await langkah('Download dokumen', unduh);
+            lapor({ status: 'sukses', pdf: b64, pesan: 'Dokumen ber-TTE berhasil diunduh.', log: log.join('\n') });
+        } catch (e) {
+            catat('Ringkasan layar: ' + ringkas());
+            lapor({ status: 'galat', pesan: (e.message || String(e)), langkah: langkahKini, log: log.join('\n') });
+        } finally { sibuk = false; }
+    }
+    try {
+        chrome.runtime.onMessage.addListener((m, s, balas) => {
+            if (!m) return;
+            if (m.type === 'tte-ping') { balas({ ok: true }); return; }
+            if (m.type === 'tte-jalankan') { balas({ ok: true }); proses(m.job, m.reqId); }
+        });
+    } catch (e) { }
+
+    // ---- alat bantu: salin ringkasan layar (tanpa isi isian) ----
+    if (document.body) {
+        const tb = document.createElement('button');
+        tb.textContent = 'SiMAB: salin struktur TTE'; tb.style.cssText = 'position:fixed;left:8px;bottom:8px;z-index:2147483000;padding:5px 10px;font:11px sans-serif;background:#0071e3;color:#fff;border:0;border-radius:8px;opacity:.75;cursor:pointer';
+        tb.onclick = () => {
+            const t = ringkas() + '\n--- log terakhir ---\n' + log.join('\n');
+            const ta = document.createElement('textarea'); ta.value = t; document.body.appendChild(ta); ta.select();
+            try { document.execCommand('copy'); tb.textContent = 'Tersalin'; } catch (e) { tb.textContent = 'Gagal menyalin'; }
+            ta.remove(); setTimeout(() => { tb.textContent = 'SiMAB: salin struktur TTE'; }, 1500);
+        };
+        document.body.appendChild(tb);
+    }
+    self.__simabTteApi = { proses, cariTeks, ringkas };
+})();

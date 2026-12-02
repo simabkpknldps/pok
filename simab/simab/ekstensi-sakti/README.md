@@ -21,3 +21,19 @@ Job dengan `perjadin: {noDok, total}` memakai alur lain (`jalankanPerjadin`): Re
 
 ## Buka halaman Perintah Bayar otomatis (v0.8.4)
 Bila tab SAKTI sedang di halaman lain, runner membuka Mencatat Perintah Bayar sendiri sebelum merekam: menutup dialog yang tertinggal, membuka sidebar yang menciut, mengklik Pembayaran > RUH Pembayaran > Mencatat Perintah Bayar, dan bila menu tidak terlihat memakai kotak Pencarian Menu. Bila tetap gagal, log menampilkan menu yang terlihat untuk diagnosa.
+
+## TTE otomatis DNP (v0.9.0)
+Untuk perjalanan dinas (akun 524), DNP yang diunggah ke popup "Kirim ke SAKTI" di SiMAB dicek: bila belum memuat tulisan "Ditandatangani secara elektronik", muncul pilihan **TTE otomatis** (atau "Lanjut tanpa TTE" untuk jalan manual lama).
+
+Alur TTE otomatis, dikerjakan ekstensi di tab Satu Kemenkeu (`tte.js`, `tte-hook.js`):
+1. SiMAB menstempel nomor ST (mis. `ST-2162/KNL.1401/2026`) di kanan atas halaman 1 DNP.
+2. Nadine > TTE Eksternal > Tambah File, nama dan deskripsi `DNP <nomor ST>`, Simpan.
+3. Ikon mata > TTE File > PIN (satu kali; PIN salah tidak diulang otomatis).
+4. Tab Arsip > ikon mata > Tambah Penandatangan > Pegawai Internal > nama PPK > centang > Simpan.
+5. Download; PDF hasilnya dikembalikan ke SiMAB dan dilanjutkan seperti DNP unggahan manual.
+
+Catatan:
+- PIN diketik di popup SiMAB tiap kali, hanya dikirim ke ekstensi, tidak disimpan dan tidak masuk log.
+- Nama PPK diambil dari Pengaturan > Pejabat dan bisa diubah di popup.
+- Bila proses terhenti, "Coba lagi" melanjutkan dari tahap terakhir (dokumen yang sudah ada di File TTE / Arsip tidak diunggah ulang). Log bisa disalin; tombol biru "SiMAB: salin struktur TTE" di halaman Satu Kemenkeu menyalin ringkasan layar untuk diagnosis.
+- Elemen halaman dicari lewat teks tombol, bukan kelas CSS; bila Satu Kemenkeu mengubah tampilan, kirim log untuk disesuaikan.

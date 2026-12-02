@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "SiMAB - Deteksi Sesi SAKTI",
-  "version": "0.8.5",
-  "description": "Memberi tahu SiMAB bila tab SAKTI (sakti.kemenkeu.go.id) sedang terbuka dan sudah login. Tidak membaca atau menyimpan kata sandi.",
+  "version": "0.9.0",
+  "description": "Memberi tahu SiMAB bila tab SAKTI sedang terbuka dan sudah login; mengisi form SAKTI atas perintah SiMAB; menjalankan TTE Eksternal di Satu Kemenkeu atas perintah SiMAB. Tidak membaca atau menyimpan kata sandi/PIN.",
   "permissions": [
     "storage",
     "tabs"
@@ -22,6 +22,25 @@
         "sakti.js",
         "pilih.js",
         "runner.js"
+      ],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://satu.kemenkeu.go.id/*"
+      ],
+      "js": [
+        "tte-hook.js"
+      ],
+      "run_at": "document_start",
+      "world": "MAIN"
+    },
+    {
+      "matches": [
+        "https://satu.kemenkeu.go.id/*"
+      ],
+      "js": [
+        "tte.js"
       ],
       "run_at": "document_idle"
     },
