@@ -333,6 +333,7 @@
                 if (urai) f = { inp: urai }; else if (tas.filter(x => !x.disabled && !x.readOnly).length === 1) f = { inp: tas.filter(x => !x.disabled && !x.readOnly)[0] };
                 if (!f) f = await sampai(() => temukan(/^Uraian$/i, 'teks', document), 3000);
                 if (!f) throw new Error('Isian Uraian tidak ditemukan.');
+                if (f.inp.disabled || f.inp.readOnly) await sampai(() => !f.inp.disabled && !f.inp.readOnly, 8000, 400);   // form sempat dimuat ulang setelah pilih WP
                 if (f.inp.disabled || f.inp.readOnly) throw new Error('Isian Uraian terkunci.');
                 isiNilai(f.inp, job.uraian); await tunggu(400);
                 if (bersih(f.inp.value, 400) !== bersih(job.uraian, 400)) throw new Error('Uraian tidak diterima utuh (berisi: ' + bersih(f.inp.value, 80) + ').');
@@ -882,7 +883,14 @@
             }
             if (!job.__prog && !job.__bastSelesai) {      // tahap isi form belum selesai (atau belum pernah jalan); bila sudah, lanjut dari detail yang tertunda
                 lapor({ status: 'jalan', pesan: 'Mengisi form SAKTI...' });
-                const l1 = await (job.bast && job.__bastPilih && job.__bastMulai ? lanjutBast(job) : (job.__bastMulai = !!job.bast, jalankan(job)));
+                let l1 = await (job.bast && job.__bastPilih && job.__bastMulai ? lanjutBast(job) : (job.__bastMulai = !!job.bast, jalankan(job)));
+                // SAKTI kadang kembali sendiri ke daftar Perintah Bayar setelah pemilihan WP (form terkunci): ulang dari Rekam satu kali.
+                if (!akhir.ok && /Isian Uraian terkunci/.test(akhir.pesan) && !job.__ulangRekam) {
+                    job.__ulangRekam = true; lapor({ status: 'jalan', pesan: 'SAKTI kembali ke daftar Perintah Bayar; mengulang dari tombol Rekam...' });
+                    await tunggu(4000);
+                    const l1b = await jalankan(job);
+                    l1 = l1 + '\n\n===== DIULANG dari Rekam (form sempat terkunci) =====\n' + l1b;
+                }
                 if (akhir.ok && job.bast) job.__bastSelesai = true;
                 if (!akhir.ok) { lapor({ status: /^WP_TIDAK_ADA/.test(akhir.pesan) && !job.__wpDibuat ? 'butuh-wp' : RAGU.test(akhir.pesan) ? 'ragu' : 'galat', pesan: akhir.pesan.replace(/^WP_TIDAK_ADA:\s*/, ''), nama: job.namaWP, log: l1 }); return; }
             }
