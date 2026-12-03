@@ -517,7 +517,7 @@
             if (job.interkoneksi) catat('• Interkoneksi (akun 524) dilewati di Tahap A.');
             if (job.bast) catat('• Akun BAST: Sumber Dana, KPPN, Cara Penarikan, No. Register, Program, Aktifitas, KRO, Lokasi terisi otomatis setelah "Ada BAST" dicentang.');
             else {
-            await langkah('Sumber Dana = ' + job.sumberDana, () => pilihDropdown(/Sumber Dana/i, new RegExp('^\\s*' + job.sumberDana + '\\b', 'i'), document));
+            await langkah('Sumber Dana = ' + job.sumberDana, () => pilihDropdown(/Sumber Dana/i, new RegExp('^\\s*' + (/^PNBP$/i.test(job.sumberDana) ? '(?:PNBP|PNP)' : job.sumberDana) + '\\b', 'i'), document));   // di SAKTI PNBP berlabel "PNP"
             await tunggu(800);
             await langkah('Periksa KPPN / Cara Penarikan / No. Register terisi', async () => {
                 const dr = [/KPPN/i, /Cara Penarikan/i, /No\. ?Register/i].map(re => { const f = temukan(re, 'dropdown', document); return f ? bersih(f.el.textContent, 40) : '(tidak ditemukan)'; });
