@@ -245,8 +245,9 @@
         { kode: 'pph21', nama: 'PPh 21', akun: '411121', setoran: '402' },
         { kode: 'dep', nama: 'Deposit', akun: '411618', setoran: '100' }
     ];
-    function blokPajak(total) {
+    function blokPajak(totalArg) {
         const rp = (n) => Math.round(n);
+        const tot = () => Number(typeof totalArg === 'function' ? totalArg() : totalArg) || 0;
         const baris = (pj, jml) => `<div class="skp-b" style="display:flex;gap:4px;margin-top:4px;align-items:center"><input class="skp-a" list="skp-dl" value="${pj.akun}" style="width:84px;padding:4px;border:1px solid #cbd5e1;border-radius:6px" title="Akun potongan"><input class="skp-s" value="${pj.setoran}" style="width:52px;padding:4px;border:1px solid #cbd5e1;border-radius:6px" title="Jenis setoran"><input class="skp-j" type="text" inputmode="numeric" value="${jml || ''}" placeholder="jumlah" style="flex:1;min-width:0;padding:4px;border:1px solid #cbd5e1;border-radius:6px"><span style="font-size:11px;color:#64748b;width:48px">${pj.nama}</span><button type="button" class="skp-x" style="border:0;background:#e2e8f0;border-radius:6px;cursor:pointer">×</button></div>`;
         const html = `<details style="margin-top:10px"><summary style="cursor:pointer;font-size:13px;color:#0369a1">Potongan pajak (opsional)</summary>
             <div style="font-size:12px;color:#64748b;margin:6px 0">Tambah bila SPBy ini ada potongan pajak. Jumlah bisa diubah.</div>
@@ -256,7 +257,7 @@
         const pasang = (x) => {
             const l = x.querySelector('.skp-l');
             x.querySelectorAll('[data-pj]').forEach(b => b.onclick = () => {
-                const pj = PAJAK.find(z => z.kode === b.dataset.pj), inc = x.querySelector('.skp-inc').checked;
+                const pj = PAJAK.find(z => z.kode === b.dataset.pj), inc = x.querySelector('.skp-inc').checked, total = tot();
                 let jml = 0;
                 if (pj.kode === 'ppn') jml = inc ? rp(total * 11 / 111) : rp(total * 0.11);
                 else if (pj.tarif) jml = rp((inc ? total / 1.11 : total) * pj.tarif);
@@ -324,6 +325,7 @@
         box.querySelector('#cs-saktiAuto').onchange = (e) => pref.setAuto(e.target.checked);
         box.querySelector('#cs-saktiJenis').onchange = (e) => pref.setJenis(e.target.value);
     };
+    window.saktiBlokPajak = blokPajak;
     window.__saktiBuatJob = buatJob;
     window.__saktiKit = { kotak, tbl, esc, hariIni, akunDari, kirimKegiatan, pref };
 })();

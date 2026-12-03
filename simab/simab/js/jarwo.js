@@ -279,7 +279,7 @@
         `<div class="row"><div>${field('Tgl kuitansi/nota', id + 'tk', d.tanggal_dokumen || d.tgl_bayar, 'date')}</div><div>${field('Tgl bayar', id + 'tb', d.tgl_bayar || d.tanggal_dokumen, 'date')}</div></div>` +
         `<label>Lokasi</label><input id="${id}lk" value="${esc(String(d.tujuan || '').split(',')[0])}" placeholder="Ketik lokasi atau pilih di bawah"><select id="${id}lks" style="margin-top:4px"><option value="">— pilih lokasi yang pernah dipakai —</option></select>` +
         makField() +
-        (MOBILE ? '' : `<div id="${id}exw"></div><button type="button" class="jw-no" id="${id}exadd" style="margin-top:6px">+ Tambah detail dalam SPBy ini</button><div id="${id}extot" style="font-size:12px;color:#0f766e;margin-top:4px"></div>`);
+        (MOBILE ? '' : `<div id="${id}exw"></div><button type="button" class="jw-no" id="${id}exadd" style="margin-top:6px">+ Tambah detail dalam SPBy ini</button><div id="${id}extot" style="font-size:12px;color:#0f766e;margin-top:4px"></div><div id="${id}pjk"></div>`);
     } else {
       body = field('No. SPM', id + 'spm', d.nomor_spm) + field('Tgl SP2D', id + 'sp', d.tgl_sp2d, 'date') + field('Tgl Bayar', id + 'tb', d.tgl_bayar || d.tgl_sp2d, 'date') +
         field('Cari kegiatan (nama/uraian)', id + 'q', (d.pelaksana?.[0]?.nama) || d.uraian || '') + '<button class="jw-no" id="' + id + 'cari">Cari</button><div id="' + id + 'hasil" style="font-size:12px"></div>';
@@ -380,6 +380,13 @@
         };
         mkSel.addEventListener('change', () => { exw.querySelectorAll('[data-exmak]').forEach(isiOpsi); });
         if (jmEl) jmEl.addEventListener('input', hitung);
+      }
+      {   // Potongan pajak (opsional): ikut terekam ke SAKTI bersama SPBy
+        const ph = c.querySelector('#' + id + 'pjk');
+        if (ph && window.saktiBlokPajak) {
+          const totalSemua = () => (Number(jmEl && jmEl.value) || 0) + (exw ? [...exw.querySelectorAll('[data-exjm]')].reduce((t, e) => t + (Number(e.value) || 0), 0) : 0);
+          const bp = window.saktiBlokPajak(totalSemua); ph.innerHTML = bp.html; bp.pasang(ph); c.__pajak = { bp, ph };
+        }
       }
       draw('');
       try {
@@ -497,6 +504,7 @@
       }
     } else if (jenis === 'kuitansi') {
       const mak = v('mk').trim(); if (!mak) throw new Error('MAK wajib diisi');
+      let potongan = []; if (c.__pajak) { const pb = c.__pajak.bp.baca(c.__pajak.ph); if (pb.galat) throw new Error(pb.galat); potongan = pb.potongan; }
       if (/52411[13]/.test(mak)) throw new Error('MAK perjadin (524111/524113) direkam lewat Surat Tugas.');
       const tb = v('tb') || v('tk') || today, tk = v('tk') || tb;
       // Nomor SPBy (dari SAKTI) ditulis di awal uraian: "(SPBy-1052) Belanja ..."
@@ -528,7 +536,7 @@
       if (error) throw new Error(/sakti_paket/i.test(error.message) ? 'Kolom sakti_paket belum ada di database. Jalankan supabase-sakti-paket.sql di Supabase terlebih dulu. (' + error.message + ')' : error.message);
       // Bahan untuk pencatatan otomatis ke SAKTI (dijalankan setelah konfirmasi tersimpan tampil)
       const rincian = [{ id: idKu, mak, jumlah: Number(v('jm')) || 0, uraian: urKu }].concat(ex.map((e, i) => ({ id: idEx[i], mak: e.mak, jumlah: e.jumlah, uraian: urKu })));
-      if (!noSpby && !MOBILE) d._sakti = { id: idKu, mak, uraian: urKu, pelaksana: v('pv'), tglBayar: normDate(tb), tglMulai: normDate(tk), jumlah: rincian.reduce((t, r) => t + r.jumlah, 0), jenis: v('jn') || (window.saktiPref ? window.saktiPref.jenis() : 'UP'), petunjukItem: ((c.__pokUraian || {})[mak]) || '', rincian };
+      if (!noSpby && !MOBILE) d._sakti = { id: idKu, mak, uraian: urKu, pelaksana: v('pv'), tglBayar: normDate(tb), tglMulai: normDate(tk), jumlah: rincian.reduce((t, r) => t + r.jumlah, 0), jenis: v('jn') || (window.saktiPref ? window.saktiPref.jenis() : 'UP'), petunjukItem: ((c.__pokUraian || {})[mak]) || '', rincian, potongan };
       // Foto/PDF kuitansi yang dibaca Jarwo -> Google Drive, tautan masuk kegiatan.dokumen_link
       if (d._file && window.kuitansiUnggah) {
         try {
