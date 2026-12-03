@@ -78,7 +78,8 @@
             namaWP: String(d.pelaksana || '').trim(), npwp: '', uraian: String(d.uraian || '').replace(/^\s*\(SPBy-\d+\)\s*/i, '').trim(),
             aktifitas: aktif, kro: kroMak, lokasi: KONF.lokasi, akun, jumlah: p1.jumlah, jumlahTotal: total, details,
             itemUraian: '', itemPagu: 0, petunjukItem: p1.petunjukItem, ordinal: p1.ordinal, kembar: p1.kembar, lok: p1.lok,
-            interkoneksi: '', selaluCek: akun === '521115', simpanAkhir: true, bast: AKUN_BAST.includes(akun)
+            interkoneksi: '', selaluCek: akun === '521115', simpanAkhir: true, bast: AKUN_BAST.includes(akun),
+            potongan: (d.potongan || []).map(x => ({ akun: String(x.akun), setoran: String(x.setoran || ''), jumlah: Math.round(Number(x.jumlah) || 0) })).filter(x => /^\d{6}$/.test(x.akun) && x.jumlah > 0)
         };
     }
 
@@ -236,6 +237,45 @@
         } catch (_) { return null; }
     }
 
+    // Pajak yang sering dipotong: akun, jenis setoran bawaan, dan tarif untuk hitung otomatis (dasar = harga tanpa PPN)
+    const PAJAK = [
+        { kode: 'ppn', nama: 'PPN', akun: '411211', setoran: '910' },
+        { kode: 'pph22', nama: 'PPh 22', akun: '411122', setoran: '910', tarif: 0.015 },
+        { kode: 'pph23', nama: 'PPh 23', akun: '411124', setoran: '104', tarif: 0.02 },
+        { kode: 'pph21', nama: 'PPh 21', akun: '411121', setoran: '402' },
+        { kode: 'dep', nama: 'Deposit', akun: '411618', setoran: '100' }
+    ];
+    function blokPajak(total) {
+        const rp = (n) => Math.round(n);
+        const baris = (pj, jml) => `<div class="skp-b" style="display:flex;gap:4px;margin-top:4px;align-items:center"><input class="skp-a" list="skp-dl" value="${pj.akun}" style="width:84px;padding:4px;border:1px solid #cbd5e1;border-radius:6px" title="Akun potongan"><input class="skp-s" value="${pj.setoran}" style="width:52px;padding:4px;border:1px solid #cbd5e1;border-radius:6px" title="Jenis setoran"><input class="skp-j" type="text" inputmode="numeric" value="${jml || ''}" placeholder="jumlah" style="flex:1;min-width:0;padding:4px;border:1px solid #cbd5e1;border-radius:6px"><span style="font-size:11px;color:#64748b;width:48px">${pj.nama}</span><button type="button" class="skp-x" style="border:0;background:#e2e8f0;border-radius:6px;cursor:pointer">×</button></div>`;
+        const html = `<details style="margin-top:10px"><summary style="cursor:pointer;font-size:13px;color:#0369a1">Potongan pajak (opsional)</summary>
+            <div style="font-size:12px;color:#64748b;margin:6px 0">Tambah bila SPBy ini ada potongan pajak. Jumlah bisa diubah.</div>
+            <label style="font-size:12px"><input type="checkbox" class="skp-inc" checked> Harga sudah termasuk PPN (dasar hitung = harga ÷ 1,11)</label>
+            <div style="margin-top:4px">${PAJAK.map(pj => `<button type="button" data-pj="${pj.kode}" style="margin:2px 4px 2px 0;padding:3px 9px;border-radius:8px;border:1px solid #bae6fd;background:#f0f9ff;color:#0369a1;cursor:pointer;font-size:12px">+ ${pj.nama}</button>`).join('')}</div>
+            <div class="skp-l"></div><datalist id="skp-dl">${PAJAK.map(pj => `<option value="${pj.akun}">${pj.nama}</option>`).join('')}</datalist></details>`;
+        const pasang = (x) => {
+            const l = x.querySelector('.skp-l');
+            x.querySelectorAll('[data-pj]').forEach(b => b.onclick = () => {
+                const pj = PAJAK.find(z => z.kode === b.dataset.pj), inc = x.querySelector('.skp-inc').checked;
+                let jml = 0;
+                if (pj.kode === 'ppn') jml = inc ? rp(total * 11 / 111) : rp(total * 0.11);
+                else if (pj.tarif) jml = rp((inc ? total / 1.11 : total) * pj.tarif);
+                l.insertAdjacentHTML('beforeend', baris(pj, jml));
+                const bar = l.lastElementChild; bar.querySelector('.skp-x').onclick = () => bar.remove();
+            });
+        };
+        const baca = (x) => {
+            const hasil = [];
+            for (const b of x.querySelectorAll('.skp-b')) {
+                const akun = b.querySelector('.skp-a').value.trim(), setoran = b.querySelector('.skp-s').value.trim(), jumlah = Number(b.querySelector('.skp-j').value.replace(/\D/g, '')) || 0;
+                if (!/^\d{6}$/.test(akun) || !jumlah) return { galat: 'Potongan pajak: akun harus 6 digit dan jumlah harus terisi (baris ' + akun + ').' };
+                hasil.push({ akun, setoran, jumlah });
+            }
+            return { potongan: hasil };
+        };
+        return { html, pasang, baca };
+    }
+
     // Tombol "Kirim ke SAKTI" di halaman Kegiatan: pilih UP/TUP lalu kirim (seluruh paket bila kegiatan ini bagian dari satu SPBy multi-detail)
     window.saktiKirimDenganJenis = async function (row) {
         if (!(window.saktiAktif && window.saktiAktif())) { alert('Sesi SAKTI tidak aktif. Buka dan login SAKTI di tab lain, lalu coba lagi.'); return; }
@@ -244,21 +284,24 @@
         if (paket && paket.some(r => r.sakti_status === 'sudah')) { alert('Sebagian kegiatan dalam paket SPBy ini sudah tercatat di SAKTI. Periksa dulu agar tidak tercatat dua kali.'); return; }
         if (paket && paket.some(r => akunDari(r.mak) !== akunDari(paket[0].mak))) { alert('Paket ini berisi akun berbeda; kirim manual.'); return; }
         const total = paket ? paket.reduce((a, r) => a + (Number(r.jumlah) || 0), 0) : (Number(row.M) || 0);
-        const k = kotak(), j = pref.jenis();
+        const k = kotak(), j = pref.jenis(), pjk = blokPajak(total);
         const ket = paket ? `<div style="margin-top:6px;font-size:12px;color:#0f766e">Satu SPBy memuat ${paket.length} detail:</div><ul style="margin:2px 0 0 16px;font-size:12px;color:#475569">${paket.map(r => `<li>${esc(r.mak)} · Rp ${(Number(r.jumlah) || 0).toLocaleString('id-ID')}</li>`).join('')}</ul>` : '';
-        const x = k.isi(`<div style="font-weight:600;margin-bottom:6px">Kirim ke SAKTI</div><div style="color:#475569;font-size:13px">${esc(row.C)}<br>${esc(row.D)} · Rp ${total.toLocaleString('id-ID')}</div>${ket}<div style="margin-top:10px">Jenis Perintah Bayar:
+        const x = k.isi(`<div style="font-weight:600;margin-bottom:6px">Kirim ke SAKTI</div><div style="color:#475569;font-size:13px">${esc(row.C)}<br>${esc(row.D)} · Rp ${total.toLocaleString('id-ID')}</div>${ket}${pjk.html}<div style="margin-top:10px">Jenis Perintah Bayar:
             <label style="margin-left:8px"><input type="radio" name="skj" value="UP" ${j === 'UP' ? 'checked' : ''}> UP</label>
             <label style="margin-left:8px"><input type="radio" name="skj" value="TUP" ${j === 'TUP' ? 'checked' : ''}> TUP</label></div>${tbl('kirim', 'Kirim')}${tbl('batal', 'Batal')}`);
+        pjk.pasang(x);
         x.querySelector('[data-a=batal]').onclick = () => k.tutup();
         x.querySelector('[data-a=kirim]').onclick = () => {
+            const pb = pjk.baca(x); if (pb.galat) { alert(pb.galat); return; }
+            const potongan = pb.potongan;
             const jenis = x.querySelector('input[name=skj]:checked').value; k.tutup();
             if (paket) {
                 const p0 = paket[0];
-                kirimKegiatan({ id: p0.id, mak: p0.mak, uraian: p0.uraian, pelaksana: p0.pelaksana, tglBayar: p0.tgl_bayar, tglMulai: p0.tgl_mulai, jumlah: total, jenis,
+                kirimKegiatan({ id: p0.id, mak: p0.mak, uraian: p0.uraian, pelaksana: p0.pelaksana, tglBayar: p0.tgl_bayar, tglMulai: p0.tgl_mulai, jumlah: total, jenis, potongan,
                     rincian: paket.map(r => ({ id: r.id, mak: r.mak, jumlah: r.jumlah, uraian: r.uraian })) });
                 return;
             }
-            kirimKegiatan({ id: row.A, mak: row.B, sd: (window.kgSdUntuk ? window.kgSdUntuk(row.B) : ''), uraian: row.C, pelaksana: row.D, tglBayar: row.J, tglMulai: row.G, jumlah: row.M, jenis });
+            kirimKegiatan({ id: row.A, mak: row.B, sd: (window.kgSdUntuk ? window.kgSdUntuk(row.B) : ''), uraian: row.C, pelaksana: row.D, tglBayar: row.J, tglMulai: row.G, jumlah: row.M, jenis, potongan });
         };
     };
 

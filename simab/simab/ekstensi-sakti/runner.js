@@ -373,6 +373,51 @@
             await langkah('Nilai = ' + job.jumlah, () => isiNilaiDetail(job));
     }
 
+    // ===== Detail Akun Potongan (pajak): Tambah > Akun > Jenis Setoran > Jumlah > Simpan, per pajak. job.potongan = [{akun, setoran, jumlah}] =====
+    async function isiPotongan(job, langkah) {
+        const daftar = (job.potongan || []).filter(x => x && x.akun && Number(x.jumlah) > 0);
+        if (!daftar.length || job.__potonganSelesai) return;
+        const kemajuan = job.__potProg = job.__potProg || { n: 0 };
+        const totalPot = () => { const f = temukan(/Jumlah Total Potongan/i, 'teks', document); return f ? angka(f.inp.value) : ''; };
+        for (; kemajuan.n < daftar.length; kemajuan.n++) {
+            const x = daftar[kemajuan.n], tag = ' [' + (kemajuan.n + 1) + '/' + daftar.length + '] ' + x.akun + (x.setoran ? ' - ' + x.setoran : '');
+            await langkah('Potongan: Tambah' + tag, async () => {
+                const teks = kumpulTeks(document);
+                const h = teks.filter(c => /^Detail Akun Potongan$/i.test(c.t)).sort((p, q) => p.y1 - q.y1)[0];
+                const tb = [...document.querySelectorAll('button')].filter(terlihat).filter(b => !b.closest('.ui-dialog') && bersih(b.textContent, 20) === 'Tambah' && (!h || b.getBoundingClientRect().top > h.y1 - 4))
+                    .sort((p, q) => p.getBoundingClientRect().top - q.getBoundingClientRect().top)[0];
+                if (!tb) throw new Error('Tombol Tambah di Detail Akun Potongan tidak ditemukan.');
+                klik(tb);
+                const d = await sampai(() => dialogDengan(/Input\/Ubah Akun Potongan/i), 5000);
+                if (!d) throw new Error('Dialog Input/Ubah Akun Potongan tidak muncul.'); return 'dialog terbuka';
+            });
+            await langkah('Potongan: Akun = ' + x.akun, () => pilihDropdown(/^Akun/i, new RegExp('^\\s*' + x.akun), akar()));
+            if (x.setoran) await langkah('Potongan: Jenis Setoran = ' + x.setoran, () => pilihDropdown(/Jenis Setoran/i, new RegExp('^\\s*' + x.setoran + '\\s*$'), akar()));
+            await langkah('Potongan: Jumlah = ' + x.jumlah, async () => {
+                const d = dialogDengan(/Input\/Ubah Akun Potongan/i); if (!d) throw new Error('Dialog potongan tertutup.');
+                const f = temukan(/^Jumlah/i, 'teks', d); if (!f) throw new Error('Isian Jumlah di dialog potongan tidak ditemukan.');
+                if (f.inp.disabled || f.inp.readOnly) throw new Error('Isian Jumlah potongan terkunci.');
+                isiNilai(f.inp, String(Math.round(x.jumlah))); await tunggu(400);
+                if (f.inp.value.replace(/\D/g, '') !== String(Math.round(x.jumlah))) throw new Error('Jumlah potongan tidak diterima (berisi: ' + f.inp.value + ').');
+                return f.inp.value;
+            });
+            await langkah('Potongan: Simpan', async () => {
+                const d = dialogDengan(/Input\/Ubah Akun Potongan/i); const b = d && simpanDi(d);
+                if (!b) throw new Error('Tombol Simpan di dialog potongan tidak ditemukan/nonaktif.');
+                klik(b);
+                const tutup = await sampai(() => !dialogDengan(/Input\/Ubah Akun Potongan/i), 6000);
+                if (!tutup) { const msg = [...document.querySelectorAll('.ui-growl-message, .ui-toast-message, .ui-messages, [class*="toast"]')].filter(terlihat).map(z => bersih(z.textContent, 100)).filter(Boolean); throw new Error('Dialog potongan tidak tertutup setelah Simpan' + (msg.length ? ' (pesan SAKTI: ' + msg.join(' | ') + ')' : '') + '.'); }
+                await tunggu(1200); return 'tersimpan';
+            });
+        }
+        await langkah('Periksa Jumlah Total Potongan', async () => {
+            const harus = daftar.reduce((a, x) => a + Math.round(x.jumlah), 0), ada = Number(totalPot() || 0);
+            if (ada !== harus) throw new Error('Jumlah Total Potongan SAKTI (' + (totalPot() || '0') + ') tidak sama dengan SiMAB (' + harus + '). Berhenti; periksa tabel potongan.');
+            return 'Rp ' + ada;
+        });
+        job.__potonganSelesai = true;
+    }
+
     // ===== Akun dengan BAST (mis. 521811): centang "Ada BAST", pilih baris di Lampiran BAST; akun, detail, sumber dana, dll. terisi otomatis =====
     function cbAdaBast() {
         let terbaik = null;
@@ -521,6 +566,7 @@
             if (job.bast) {
                 await pilihBast(job, langkah);
                 await stepUraian();
+                await isiPotongan(job, langkah);
                 akhir = { ok: true }; catat('\n■ Form BAST terisi (' + Math.round((Date.now() - mulai) / 1000) + ' dtk). Berikutnya Simpan form utama.');
                 return log.join('\n');
             }
@@ -615,10 +661,11 @@
                 klik(b); await tunggu(2000);
                 return dialogDengan(/Input\/Ubah Akun Belanja/i) ? 'dialog akun masih terbuka' : 'dialog akun tertutup';
             });
+            await isiPotongan(job, langkah);
             if (job.simpanAkhir === false) { akhir = { ok: true }; catat('\n■ Selesai (simpanAkhir=false): Simpan form utama TIDAK ditekan.'); return log.join('\n'); }
             await langkah('Simpan form utama & baca No. Perintah Bayar', simpanFormUtama);
             akhir = { ok: true, nomor: (self.__skHasil || {}).nomor, spby: (self.__skHasil || {}).spby };
-            catat('\n■ Selesai (' + Math.round((Date.now() - mulai) / 1000) + ' dtk). Form utama tersimpan di SAKTI. Pajak diisi manual. Hapus data uji lewat tombol Hapus di SAKTI bila perlu.');
+            catat('\n■ Selesai (' + Math.round((Date.now() - mulai) / 1000) + ' dtk). Form utama tersimpan di SAKTI. Hapus data uji lewat tombol Hapus di SAKTI bila perlu.');
         } catch (e) { akhir = { ok: false, pesan: e.message }; catat('\n■ BERHENTI: ' + e.message); }
         return log.join('\n');
     }
@@ -805,6 +852,7 @@
             const t = (f && f.inp) || tas[0];
             if (!t) throw new Error('Isian Uraian tidak ditemukan.');
             isiNilai(t, job.uraian); await tunggu(400);
+            await isiPotongan(job, langkah);
             akhir = { ok: true };
         } catch (e) { akhir = { ok: false, pesan: e.message }; catat('\n■ BERHENTI: ' + e.message); }
         return log.join('\n');
@@ -888,5 +936,5 @@
     tb.textContent = 'SiMAB: uji isi form'; tb.style.cssText = 'position:fixed;left:8px;bottom:36px;z-index:2147483000;padding:5px 10px;font:11px sans-serif;background:#16a34a;color:#fff;border:0;border-radius:8px;opacity:.9;cursor:pointer';
     tb.onclick = panel;
     if (document.body) document.body.appendChild(tb);
-    self.__skRunner = { pilihBast, lanjutBast, simpanBast, jalankan, jalankanPerjadin, lanjutkan, buatWajibPajak, bukaMenu, pastikanHalaman, proses };
+    self.__skRunner = { isiPotongan, pilihBast, lanjutBast, simpanBast, jalankan, jalankanPerjadin, lanjutkan, buatWajibPajak, bukaMenu, pastikanHalaman, proses };
 })();

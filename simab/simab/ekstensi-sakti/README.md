@@ -40,3 +40,6 @@ Catatan:
 
 ## Akun dengan BAST, mis. 521811 (v0.9.8)
 Alur SAKTI berbeda: Tanggal, Jenis, NPWP, lalu centang "Ada BAST". Sumber Dana, KPPN, Cara Penarikan, No. Register, Program, Aktifitas, KRO, Lokasi dan Detail Akun Belanja terisi otomatis dari BAST yang dipilih di tabel "Lampiran BAST". Add-on memilih satu baris yang akunnya dan jumlahnya cocok dengan SiMAB; bila nol atau lebih dari satu baris cocok, berhenti (RAGU) agar baris dipilih manual, lalu Lanjutkan. Jumlah Total Belanja SAKTI harus sama dengan SiMAB sebelum Uraian diisi dan Simpan ditekan. Daftar akun BAST: `AKUN_BAST` di `js/sakti-kirim.js`.
+
+## Potongan pajak (v0.10.0)
+`job.potongan = [{akun, setoran, jumlah}]` diisi di Detail Akun Potongan: Tambah > Akun > Jenis Setoran > Jumlah > Simpan untuk tiap pajak, lalu Jumlah Total Potongan diperiksa sama dengan jumlah di SiMAB sebelum Simpan form utama. Berlaku untuk SPBy biasa dan mode BAST. SPP LS belum.
