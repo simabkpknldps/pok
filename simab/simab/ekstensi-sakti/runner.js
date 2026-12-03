@@ -480,7 +480,11 @@
                 const ikon = [...dlg.querySelectorAll('button')].filter(terlihat).find(b => /search|cari/i.test(b.innerHTML) || /search/i.test(b.className));
                 if (ikon) klik(ikon); else { const f = temukan(/Nama Wajib Pajak|^NPWP$/i, 'teks', dlg); f.inp.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', keyCode: 13, bubbles: true })); }
                 await tunggu(1500);
-                const trs = [...dlg.querySelectorAll('tbody tr')].filter(terlihat).map(tr => ({ tr, c: [...tr.cells].map(td => bersih(td.textContent, 70)) })).filter(o => o.c.join('').length > 0 && !/data kosong/i.test(o.c.join(' ')));
+                const bacaWP = () => [...dlg.querySelectorAll('tbody tr')].filter(terlihat).map(tr => ({ tr, c: [...tr.cells].map(td => bersih(td.textContent, 70)) })).filter(o => o.c.join('').length > 0 && !/data kosong/i.test(o.c.join(' ')));
+                const nrm = t => String(t || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+                // tunggu hasil pencarian benar-benar tampil (daftar awal berisi WP lain)
+                await sampai(() => bacaWP().some(o => job.npwp ? String(o.c[0]).replace(/\D/g, '') === String(job.npwp).replace(/\D/g, '') : nrm(o.c[2]).includes(nrm(job.namaWP))), 8000, 400);
+                const trs = bacaWP();
                 catat('  hasil: ' + trs.length + ' baris' + trs.slice(0, 6).map(o => '\n   - ' + o.c.join(' | ')).join(''));
                 const norm = t => String(t || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
                 let calon = trs;
@@ -490,6 +494,8 @@
                     calon = persis.length ? persis : trs.filter(o => norm(o.c[2]).includes(n));
                 }
                 if (!calon.length && !job.npwp) { try { await tutupDialogTersisa(); } catch (e) { catat('  (popup tidak bisa ditutup: ' + e.message + ')'); } throw new Error('WP_TIDAK_ADA: Wajib Pajak "' + job.namaWP + '" belum terdaftar di SAKTI.'); }
+                // Satu WP bisa punya banyak baris (No WP/WB per tahun) dengan NPWP sama: pakai yang paling atas.
+                if (calon.length > 1 && new Set(calon.map(o => String(o.c[0]).replace(/\D/g, '') + '|' + norm(o.c[2]))).size === 1) { catat('  ' + calon.length + ' baris kembar (NPWP dan nama sama); dipakai yang paling atas: ' + calon[0].c.slice(0, 3).join(' | ')); calon = [calon[0]]; }
                 if (calon.length !== 1) throw new Error(calon.length ? calon.length + ' Wajib Pajak masih cocok. Isi nama selengkapnya atau NPWP persis di panel uji, lalu jalankan ulang.' : 'Tidak ada Wajib Pajak yang cocok persis. Periksa nama/NPWP di panel uji.');
                 catat('  dipilih: ' + calon[0].c.slice(0, 3).join(' | '));
                 klik(calon[0].tr.cells[0]); await tunggu(300);
