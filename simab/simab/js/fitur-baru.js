@@ -21,6 +21,7 @@ const FITUR_POPUP = {
 
 // Terbaru paling atas. untuk: 'semua' | 'admin' (admin kantor & superadmin)
 const FITUR_UPDATE = [
+    { id: 'u-2026-12-03-jumlah-potongan-4', tanggal: '2026-12-03', untuk: 'semua', judul: 'Add-on: Jumlah potongan pajak (perbaikan keempat)', isi: 'Percobaan lain untuk digit terakhir Jumlah potongan yang tertinggal. Butuh add-on SAKTI versi 0.10.5.' },
     { id: 'u-2026-12-03-jumlah-potongan-3', tanggal: '2026-12-03', untuk: 'semua', judul: 'Add-on: Jumlah potongan pajak (perbaikan ketiga)', isi: 'Kolom Jumlah di dialog Akun Potongan SAKTI membaca nilai satu tombol terlambat. Add-on kini menekan satu tombol tambahan setelah digit terakhir. Butuh add-on SAKTI versi 0.10.4.' },
     { id: 'u-2026-12-03-jumlah-potongan-2', tanggal: '2026-12-03', untuk: 'semua', judul: 'Add-on: angka terakhir potongan tidak hilang', isi: 'Perbaikan: Jumlah potongan pajak sempat tersimpan kehilangan digit terakhir (4550 jadi 455). Kini diisi seperti ketikan asli. Butuh add-on SAKTI versi 0.10.3.' },
     { id: 'u-2026-12-03-jumlah-potongan', tanggal: '2026-12-03', untuk: 'semua', judul: 'Add-on: Jumlah potongan pajak terisi benar', isi: 'Perbaikan: isian Jumlah di dialog Akun Potongan kini diketik per digit agar SAKTI menerimanya (sebelumnya muncul "Jumlah harus diisi"). Butuh add-on SAKTI versi 0.10.2.' },

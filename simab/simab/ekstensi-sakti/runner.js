@@ -40,10 +40,13 @@
             tombol(ch, 'Digit' + ch, 'keyup');
             await tunggu(90);
         }
-        // Topeng angka SAKTI membaca nilai pada tombol berikutnya (terbukti: digit terakhir tertinggal); tekan "End" agar digit terakhir ikut terbaca.
+        // Topeng angka SAKTI tidak memasukkan digit terakhir ke modelnya (terbukti: 4550 tersimpan 455, tombol End tidak membantu).
+        // Akali: ketik satu digit pancingan, lalu kembalikan tampilan ke angka semula dengan peristiwa input (bukan tombol), sehingga model sudah memuat semua digit asli.
         await tunggu(150);
-        tombol('End', 'End', 'keydown'); tombol('End', 'End', 'keyup');
-        await tunggu(200);
+        { const ch = '0'; tombol(ch, 'Digit' + ch, 'keydown'); tombol(ch, 'Digit' + ch, 'keypress'); set(digit() + ch); el.dispatchEvent(new InputEvent('input', { bubbles: true, data: ch, inputType: 'insertText' })); tombol(ch, 'Digit' + ch, 'keyup'); }
+        await tunggu(250);
+        set(v); el.dispatchEvent(new Event('input', { bubbles: true }));
+        await tunggu(250);
         el.dispatchEvent(new Event('change', { bubbles: true })); el.dispatchEvent(new Event('blur', { bubbles: true })); el.blur && el.blur();
         await tunggu(500);
     }
