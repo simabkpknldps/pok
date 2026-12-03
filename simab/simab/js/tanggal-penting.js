@@ -59,7 +59,9 @@
                 <div style="position:absolute;left:0;right:0;top:123px;height:4px;border-radius:2px;background:var(--divider)"></div>
                 <div style="position:absolute;left:0;top:106px;width:2px;height:38px;background:var(--ios-blue)"></div>
                 <div style="position:absolute;left:-24px;top:144px;width:48px;text-align:center;font-size:10.5px;font-weight:700;color:var(--ios-blue)">Hari ini</div>
-                ${penanda}</div></div></div>`;
+                ${penanda}
+                <style>@keyframes tpDenyut{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--ios-blue) 55%,transparent)}70%{box-shadow:0 0 0 9px transparent}100%{box-shadow:0 0 0 0 transparent}}</style>
+                <span title="Posisi hari ini" style="position:absolute;left:-12px;top:113px;width:24px;height:24px;box-sizing:border-box;border-radius:50%;border:3px solid var(--ios-blue);background:color-mix(in srgb,var(--ios-blue) 22%,transparent);pointer-events:none;animation:tpDenyut 1.8s ease-out infinite"></span></div></div></div>`;
     }
 
     window.renderTanggalPenting = async function (container) {
