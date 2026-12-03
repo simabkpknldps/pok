@@ -27,19 +27,30 @@
     }
     // Isian angka bertopeng (mis. Jumlah di dialog potongan): ketik per digit dengan peristiwa papan ketik lengkap agar model Angular ikut terisi
     async function ketikAngka(el, v) {
+        v = String(v);
+        const digit = () => el.value.replace(/\D/g, '');
         el.focus(); el.select && el.select();
-        const set = (x) => Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, x);
-        set(''); el.dispatchEvent(new Event('input', { bubbles: true }));
-        for (const ch of String(v)) {
-            const o = { key: ch, code: 'Digit' + ch, bubbles: true, cancelable: true };
-            el.dispatchEvent(new KeyboardEvent('keydown', o)); el.dispatchEvent(new KeyboardEvent('keypress', o));
-            set(el.value.replace(/\D/g, '') + ch);
-            el.dispatchEvent(new InputEvent('input', { bubbles: true, data: ch, inputType: 'insertText' }));
-            el.dispatchEvent(new KeyboardEvent('keyup', o));
-            await tunggu(25);
-        }
-        el.dispatchEvent(new Event('change', { bubbles: true })); el.dispatchEvent(new Event('blur', { bubbles: true })); el.blur && el.blur();
+        // 1) cara paling mirip pengguna: sisipkan teks lewat perintah editor (memicu beforeinput/input asli, model Angular ikut terisi)
+        let ok = false;
+        try { ok = document.execCommand('insertText', false, v); } catch (_) { }
         await tunggu(300);
+        if (!ok || digit() !== v) {
+            // 2) cadangan: ketik per digit; angka terakhir diberi jeda agar keyup/input terakhir diproses topeng
+            const set = (x) => Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, x);
+            el.focus(); set(''); el.dispatchEvent(new Event('input', { bubbles: true }));
+            for (const ch of v) {
+                const o = { key: ch, code: 'Digit' + ch, bubbles: true, cancelable: true };
+                el.dispatchEvent(new KeyboardEvent('keydown', o)); el.dispatchEvent(new KeyboardEvent('keypress', o));
+                set(digit() + ch);
+                el.dispatchEvent(new InputEvent('input', { bubbles: true, data: ch, inputType: 'insertText' }));
+                el.dispatchEvent(new KeyboardEvent('keyup', o));
+                await tunggu(60);
+            }
+        }
+        await tunggu(300);
+        el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', code: 'Tab', bubbles: true })); el.dispatchEvent(new KeyboardEvent('keyup', { key: 'Tab', code: 'Tab', bubbles: true }));
+        el.dispatchEvent(new Event('change', { bubbles: true })); el.dispatchEvent(new Event('blur', { bubbles: true })); el.blur && el.blur();
+        await tunggu(500);
     }
     // Akar pencarian: dialog paling atas yang terlihat, kalau tidak ada = seluruh halaman
     function akar() { const d = [...document.querySelectorAll('.ui-dialog')].filter(terlihat); return d.length ? d[d.length - 1] : document; }

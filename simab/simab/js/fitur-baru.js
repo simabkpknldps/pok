@@ -21,6 +21,7 @@ const FITUR_POPUP = {
 
 // Terbaru paling atas. untuk: 'semua' | 'admin' (admin kantor & superadmin)
 const FITUR_UPDATE = [
+    { id: 'u-2026-12-03-jumlah-potongan-2', tanggal: '2026-12-03', untuk: 'semua', judul: 'Add-on: angka terakhir potongan tidak hilang', isi: 'Perbaikan: Jumlah potongan pajak sempat tersimpan kehilangan digit terakhir (4550 jadi 455). Kini diisi seperti ketikan asli. Butuh add-on SAKTI versi 0.10.3.' },
     { id: 'u-2026-12-03-jumlah-potongan', tanggal: '2026-12-03', untuk: 'semua', judul: 'Add-on: Jumlah potongan pajak terisi benar', isi: 'Perbaikan: isian Jumlah di dialog Akun Potongan kini diketik per digit agar SAKTI menerimanya (sebelumnya muncul "Jumlah harus diisi"). Butuh add-on SAKTI versi 0.10.2.' },
     { id: 'u-2026-12-03-uraian-terkunci', tanggal: '2026-12-03', untuk: 'semua', judul: 'Add-on: tahan terhadap SAKTI yang kembali ke daftar', isi: 'Bila setelah memilih Wajib Pajak SAKTI kembali sendiri ke daftar Perintah Bayar (Uraian terkunci), add-on menunggu lalu mengulang dari tombol Rekam satu kali. Butuh add-on SAKTI versi 0.10.1.' },
     { id: 'u-2026-12-03-pajak-jarwo', tanggal: '2026-12-03', untuk: 'semua', judul: 'Potongan pajak di kartu Jarwo', isi: 'Kartu kuitansi Jarwo kini punya bagian "Potongan pajak (opsional)". Pajak yang dipilih ikut direkam ke SAKTI (Detail Akun Potongan) saat Simpan. Butuh add-on SAKTI 0.10.0.' },
