@@ -29,26 +29,21 @@
     async function ketikAngka(el, v) {
         v = String(v);
         const digit = () => el.value.replace(/\D/g, '');
+        const set = (x) => Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, x);
+        const tombol = (key, code, tipe) => el.dispatchEvent(new KeyboardEvent(tipe, { key, code, bubbles: true, cancelable: true }));
         el.focus(); el.select && el.select();
-        // 1) cara paling mirip pengguna: sisipkan teks lewat perintah editor (memicu beforeinput/input asli, model Angular ikut terisi)
-        let ok = false;
-        try { ok = document.execCommand('insertText', false, v); } catch (_) { }
-        await tunggu(300);
-        if (!ok || digit() !== v) {
-            // 2) cadangan: ketik per digit; angka terakhir diberi jeda agar keyup/input terakhir diproses topeng
-            const set = (x) => Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, x);
-            el.focus(); set(''); el.dispatchEvent(new Event('input', { bubbles: true }));
-            for (const ch of v) {
-                const o = { key: ch, code: 'Digit' + ch, bubbles: true, cancelable: true };
-                el.dispatchEvent(new KeyboardEvent('keydown', o)); el.dispatchEvent(new KeyboardEvent('keypress', o));
-                set(digit() + ch);
-                el.dispatchEvent(new InputEvent('input', { bubbles: true, data: ch, inputType: 'insertText' }));
-                el.dispatchEvent(new KeyboardEvent('keyup', o));
-                await tunggu(60);
-            }
+        set(''); el.dispatchEvent(new Event('input', { bubbles: true }));
+        for (const ch of v) {
+            tombol(ch, 'Digit' + ch, 'keydown'); tombol(ch, 'Digit' + ch, 'keypress');
+            set(digit() + ch);
+            el.dispatchEvent(new InputEvent('input', { bubbles: true, data: ch, inputType: 'insertText' }));
+            tombol(ch, 'Digit' + ch, 'keyup');
+            await tunggu(90);
         }
-        await tunggu(300);
-        el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', code: 'Tab', bubbles: true })); el.dispatchEvent(new KeyboardEvent('keyup', { key: 'Tab', code: 'Tab', bubbles: true }));
+        // Topeng angka SAKTI membaca nilai pada tombol berikutnya (terbukti: digit terakhir tertinggal); tekan "End" agar digit terakhir ikut terbaca.
+        await tunggu(150);
+        tombol('End', 'End', 'keydown'); tombol('End', 'End', 'keyup');
+        await tunggu(200);
         el.dispatchEvent(new Event('change', { bubbles: true })); el.dispatchEvent(new Event('blur', { bubbles: true })); el.blur && el.blur();
         await tunggu(500);
     }
