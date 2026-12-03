@@ -25,6 +25,7 @@
 
     const akunDari = (mak) => (String(mak || '').match(/\d{6}/) || [''])[0];
     const bisaKirim = (mak) => { const a = akunDari(mak); return !!a && !/^524/.test(a); };
+    const AKUN_BAST = ['521811'];      // akun yang direkam lewat "Ada BAST" (detail terisi otomatis dari Lampiran BAST di SAKTI)
     const perjadin524 = (mak) => /^524/.test(akunDari(mak));
     window.saktiBisaKirim = (mak) => !!akunDari(mak);
     const hariIni = () => new Date().toISOString().slice(0, 10);
@@ -77,7 +78,7 @@
             namaWP: String(d.pelaksana || '').trim(), npwp: '', uraian: String(d.uraian || '').replace(/^\s*\(SPBy-\d+\)\s*/i, '').trim(),
             aktifitas: aktif, kro: kroMak, lokasi: KONF.lokasi, akun, jumlah: p1.jumlah, jumlahTotal: total, details,
             itemUraian: '', itemPagu: 0, petunjukItem: p1.petunjukItem, ordinal: p1.ordinal, kembar: p1.kembar, lok: p1.lok,
-            interkoneksi: '', selaluCek: akun === '521115', simpanAkhir: true
+            interkoneksi: '', selaluCek: akun === '521115', simpanAkhir: true, bast: AKUN_BAST.includes(akun)
         };
     }
 

@@ -37,3 +37,6 @@ Catatan:
 - Nama PPK diambil dari Pengaturan > Pejabat dan bisa diubah di popup.
 - Bila proses terhenti, "Coba lagi" melanjutkan dari tahap terakhir (dokumen yang sudah ada di File TTE / Arsip tidak diunggah ulang). Log bisa disalin; tombol biru "SiMAB: salin struktur TTE" di halaman Satu Kemenkeu menyalin ringkasan layar untuk diagnosis.
 - Elemen halaman dicari lewat teks tombol, bukan kelas CSS; bila Satu Kemenkeu mengubah tampilan, kirim log untuk disesuaikan.
+
+## Akun dengan BAST, mis. 521811 (v0.9.8)
+Alur SAKTI berbeda: Tanggal, Jenis, NPWP, lalu centang "Ada BAST". Sumber Dana, KPPN, Cara Penarikan, No. Register, Program, Aktifitas, KRO, Lokasi dan Detail Akun Belanja terisi otomatis dari BAST yang dipilih di tabel "Lampiran BAST". Add-on memilih satu baris yang akunnya dan jumlahnya cocok dengan SiMAB; bila nol atau lebih dari satu baris cocok, berhenti (RAGU) agar baris dipilih manual, lalu Lanjutkan. Jumlah Total Belanja SAKTI harus sama dengan SiMAB sebelum Uraian diisi dan Simpan ditekan. Daftar akun BAST: `AKUN_BAST` di `js/sakti-kirim.js`.

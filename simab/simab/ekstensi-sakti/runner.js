@@ -373,6 +373,61 @@
             await langkah('Nilai = ' + job.jumlah, () => isiNilaiDetail(job));
     }
 
+    // ===== Akun dengan BAST (mis. 521811): centang "Ada BAST", pilih baris di Lampiran BAST; akun, detail, sumber dana, dll. terisi otomatis =====
+    function cbAdaBast() {
+        let terbaik = null;
+        for (const cb of document.querySelectorAll('p-checkbox')) {
+            if (!terlihat(cb) || cb.closest('.ui-dialog')) continue;
+            let el = cb, tingkat = 0;
+            while (el && tingkat < 5) { el = el.parentElement; tingkat++; if (el && /Ada\s*BAST/i.test(el.textContent) && el.textContent.length < 260) { if (!terbaik || tingkat < terbaik.t) terbaik = { cb, t: tingkat }; break; } }
+        }
+        return terbaik && terbaik.cb;
+    }
+    const cbAktif = (cb) => { const i = cb.querySelector('input'); const bx = cb.querySelector('.ui-chkbox-box'); return !!((i && i.checked) || (bx && /ui-state-active/.test(bx.className))); };
+    function barisBast(job) {
+        const teks = kumpulTeks(document);
+        const lamp = teks.find(c => /^Lampiran\s*BAST$/i.test(c.t));
+        if (!lamp) return null;
+        const pot = teks.filter(c => /^Detail Akun Potongan$/i.test(c.t) && c.y1 > lamp.y1).sort((p, q) => p.y1 - q.y1)[0];
+        const batasBawah = pot ? pot.y1 : Infinity;
+        return [...document.querySelectorAll('tbody tr')].filter(terlihat).filter(tr => !tr.closest('.ui-dialog') && !tr.closest('.ui-paginator')).filter(tr => { const y = tr.getBoundingClientRect().top; return y > lamp.y1 && y < batasBawah; })
+            .map(tr => ({ tr, c: [...tr.cells].map(td => bersih(td.textContent, 80)) })).filter(o => o.c.join('').length > 0 && !/data kosong|tidak ada data/i.test(o.c.join(' ')));
+    }
+    async function pilihBast(job, langkah) {
+        const jmlTotal = () => { const f = temukan(/Jumlah Total Belanja/i, 'teks', document); return f ? angka(f.inp.value) : ''; };
+        if (!job.__bastPilih) {
+            await langkah('Centang "Ada BAST"', async () => {
+                const cb = await sampai(cbAdaBast, 4000); if (!cb) throw new Error('Kotak centang "Ada BAST" tidak ditemukan.');
+                if (cbAktif(cb)) return 'sudah tercentang';
+                klik(cb.querySelector('.ui-chkbox-box') || cb);
+                const ok = await sampai(() => cbAktif(cb), 3000); if (!ok) throw new Error('Kotak "Ada BAST" tidak berubah menjadi tercentang.');
+                await tunggu(2500); return 'tercentang';
+            });
+            await langkah('Lampiran BAST: pilih baris (akun ' + job.akun + ', jumlah ' + job.jumlahTotal + ')', async () => {
+                const ada = await sampai(() => { const b = barisBast(job); return b && b.length ? b : null; }, 15000, 400);
+                if (!ada) { job.__bastPilih = true; throw new Error('RAGU: Daftar Lampiran BAST kosong. BAST untuk penyedia ini belum ada/belum didetilkan di SAKTI. Periksa dulu, atau pilih sendiri barisnya lalu Lanjutkan.'); }
+                await tunggu(600);
+                const b = barisBast(job); b.forEach((o, i) => catat('   - BAST ' + (i + 1) + ': ' + o.c.join(' | ')));
+                const sama = b.filter(o => o.c.join(' ').includes(job.akun) && o.c.some(x => angka(x) === String(job.jumlahTotal)));
+                if (sama.length !== 1) { job.__bastPilih = true; throw new Error('RAGU: ' + (sama.length ? sama.length + ' baris BAST cocok' : 'Tidak ada baris BAST yang cocok') + ' dengan akun ' + job.akun + ' dan jumlah ' + job.jumlahTotal + '. Pilih sendiri baris yang benar di Lampiran BAST, lalu klik Lanjutkan.'); }
+                const o = sama[0], kotak = o.tr.querySelector('.ui-chkbox-box') || o.tr.cells[0];
+                klik(kotak);
+                const dipilih = await sampai(() => /ui-state-highlight|ui-state-active/.test(o.tr.className) || !!o.tr.querySelector('.ui-chkbox-box.ui-state-active'), 3000);
+                if (!dipilih) { klik(o.tr.cells[Math.min(1, o.tr.cells.length - 1)]); await tunggu(800); }
+                job.__bastPilih = true; return 'dipilih: ' + (o.c.find(x => x) || '?');
+            });
+        } else catat('• Baris BAST sudah dipilih (melanjutkan).');
+        await langkah('Tunggu Detail Akun Belanja terisi', async () => {
+            const ok = await sampai(() => { const t = jmlTotal(); return t && /[1-9]/.test(t); }, 15000, 400);
+            if (!ok) throw new Error('Jumlah Total Belanja tetap 0 setelah memilih BAST. Periksa baris BAST yang terpilih.');
+            if (job.jumlahTotal && jmlTotal() !== String(job.jumlahTotal)) throw new Error('Jumlah Total Belanja SAKTI (' + jmlTotal() + ') berbeda dari SiMAB (' + job.jumlahTotal + '). Berhenti; periksa BAST.');
+            await tunggu(800);
+            const d = snapshotForm(document); d.forEach(catat);
+            return 'Jumlah Total Belanja ' + jmlTotal();
+        });
+    }
+
+
     async function jalankan(job) {
         log = []; akhir = { ok: false, pesan: 'belum selesai' }; const mulai = Date.now();
         try { catat('Versi ekstensi: ' + chrome.runtime.getManifest().version + ' | nama WP: "' + (job.namaWP || '') + '" | NPWP: "' + (job.npwp || '') + '"'); } catch (e) { }
@@ -389,6 +444,8 @@
             await langkah('Tanggal Perintah Bayar = ' + tglSakti(job.tanggal), async () => { const f = await isiTeks(/Tanggal Perintah Bayar/i, tglSakti(job.tanggal), 'kalender', document); return f.inp.value; });
             await langkah('Jenis = ' + job.jenis, async () => { await pilihRadio('rbJenisPerintahBayar', new RegExp('^' + job.jenis + '$', 'i')); return 'terpilih'; });
             if (job.interkoneksi) catat('• Interkoneksi (akun 524) dilewati di Tahap A.');
+            if (job.bast) catat('• Akun BAST: Sumber Dana, KPPN, Cara Penarikan, No. Register, Program, Aktifitas, KRO, Lokasi terisi otomatis setelah "Ada BAST" dicentang.');
+            else {
             await langkah('Sumber Dana = ' + job.sumberDana, () => pilihDropdown(/Sumber Dana/i, new RegExp('^\\s*' + job.sumberDana + '\\b', 'i'), document));
             await tunggu(800);
             await langkah('Periksa KPPN / Cara Penarikan / No. Register terisi', async () => {
@@ -400,6 +457,7 @@
                 await tunggu(800); return tampil;
             });
             await langkah('Program = ' + job.program, () => pilihDropdown(/^Program$/i, new RegExp(job.program.replace(/\./g, '\\.'), 'i'), document));
+            }
             await langkah('NPWP: buka pencarian Wajib Pajak', async () => {
                 const dlgAda = [...document.querySelectorAll('.ui-dialog')].filter(terlihat).find(d => /Wajib Pajak/i.test(d.textContent));
                 if (dlgAda) return 'popup sudah terbuka (dipakai)';
@@ -437,7 +495,7 @@
                 klik(calon[0].tr.cells[0]); await tunggu(300);
                 await tekanTombol('Pilih', dlg); await tunggu(800); return 'dipilih';
             });
-            await langkah('Uraian', async () => {
+            const stepUraian = () => langkah('Uraian', async () => {
                 // Uraian form rekam = satu-satunya textarea di atas judul "Cari Perintah Bayar" (lebih andal daripada label berdasar posisi)
                 const h = kumpulTeks(document).find(c => /^Cari Perintah Bayar$/i.test(c.t)), batas = h ? h.y1 : Infinity;
                 const tas = [...document.querySelectorAll('textarea')].filter(x => terlihat(x) && !x.closest('.ui-dialog') && x.getBoundingClientRect().top < batas - 2);
@@ -453,6 +511,13 @@
                 if (bersih(f.inp.value, 400) !== bersih(job.uraian, 400)) throw new Error('Uraian tidak diterima utuh (berisi: ' + bersih(f.inp.value, 80) + ').');
                 return 'terisi';
             });
+            if (!job.bast) await stepUraian();
+            if (job.bast) {
+                await pilihBast(job, langkah);
+                await stepUraian();
+                akhir = { ok: true }; catat('\n■ Form BAST terisi (' + Math.round((Date.now() - mulai) / 1000) + ' dtk). Berikutnya Simpan form utama.');
+                return log.join('\n');
+            }
             await isiAktifitasDetail(job, langkah, false);
             catat('\n■ Berhenti di Nilai (' + Math.round((Date.now() - mulai) / 1000) + ' dtk). Klik Lanjutkan (resume) untuk Simpan detail & akun, atau Batal untuk membuang.');
             akhir = { ok: true };
@@ -712,6 +777,32 @@
         nav.push('menu yang terlihat: ' + (menu || '(kosong)') + ' | judul: ' + bersih(document.title, 50));
         return false;
     }
+    async function simpanBast(job) {
+        self.__skHasil = null; const mulai = Date.now();
+        const langkah = async (nama, fn) => { catat('▶ ' + nama); try { const r = await fn(); catat('  ✓ ' + (r || 'ok')); return r; } catch (e) { catat('  ✗ ' + e.message); throw e; } };
+        try {
+            if (job.simpanAkhir === false) { akhir = { ok: true }; catat('\n■ Selesai (simpanAkhir=false): Simpan form utama TIDAK ditekan.'); return log.join('\n'); }
+            await langkah('Simpan form utama & baca No. Perintah Bayar', simpanFormUtama);
+            akhir = { ok: true, nomor: (self.__skHasil || {}).nomor, spby: (self.__skHasil || {}).spby };
+            catat('\n■ Selesai (' + Math.round((Date.now() - mulai) / 1000) + ' dtk). Perintah bayar (BAST) tersimpan di SAKTI.');
+        } catch (e) { akhir = { ok: false, pesan: e.message }; catat('\n■ BERHENTI: ' + e.message); }
+        return log.join('\n');
+    }
+    // Lanjutkan setelah RAGU di Lampiran BAST: baris sudah dipilih manual; periksa total, isi Uraian.
+    async function lanjutBast(job) {
+        log = []; akhir = { ok: false, pesan: 'belum selesai' };
+        const langkah = async (nama, fn) => { catat('▶ ' + nama); try { const r = await fn(); catat('  ✓ ' + (r || 'ok')); return r; } catch (e) { catat('  ✗ ' + e.message); throw e; } };
+        try {
+            await pilihBast(job, langkah);
+            const f = temukan(/^Uraian$/i, 'teks', document);
+            const tas = [...document.querySelectorAll('textarea')].filter(x => terlihat(x) && !x.closest('.ui-dialog') && !x.disabled && !x.readOnly);
+            const t = (f && f.inp) || tas[0];
+            if (!t) throw new Error('Isian Uraian tidak ditemukan.');
+            isiNilai(t, job.uraian); await tunggu(400);
+            akhir = { ok: true };
+        } catch (e) { akhir = { ok: false, pesan: e.message }; catat('\n■ BERHENTI: ' + e.message); }
+        return log.join('\n');
+    }
     const RAGU = /RAGU|Wajib Pajak masih cocok|Tidak ada Wajib Pajak|Tidak ada baris yang cocok/i;
     async function proses(job, reqId) {
         self.__skJob = job; job.simpanAkhir = job.simpanAkhir !== false;
@@ -735,10 +826,18 @@
                 lapor({ status: 'sukses', nomor: akhir.nomor, spby: akhir.spby, pesan: 'Tersimpan di SAKTI.', log: lp });
                 return;
             }
-            if (!job.__prog) {      // tahap isi form belum selesai (atau belum pernah jalan); bila sudah, lanjut dari detail yang tertunda
+            if (!job.__prog && !job.__bastSelesai) {      // tahap isi form belum selesai (atau belum pernah jalan); bila sudah, lanjut dari detail yang tertunda
                 lapor({ status: 'jalan', pesan: 'Mengisi form SAKTI...' });
-                const l1 = await jalankan(job);
+                const l1 = await (job.bast && job.__bastPilih && job.__bastMulai ? lanjutBast(job) : (job.__bastMulai = !!job.bast, jalankan(job)));
+                if (akhir.ok && job.bast) job.__bastSelesai = true;
                 if (!akhir.ok) { lapor({ status: /^WP_TIDAK_ADA/.test(akhir.pesan) && !job.__wpDibuat ? 'butuh-wp' : RAGU.test(akhir.pesan) ? 'ragu' : 'galat', pesan: akhir.pesan.replace(/^WP_TIDAK_ADA:\s*/, ''), nama: job.namaWP, log: l1 }); return; }
+            }
+            if (job.bast) {      // akun dengan BAST: detail sudah terisi otomatis, tinggal simpan form utama
+                lapor({ status: 'jalan', pesan: 'Menyimpan perintah bayar...' });
+                const lb = await simpanBast(job);
+                if (!akhir.ok) { lapor({ status: RAGU.test(akhir.pesan) ? 'ragu' : 'galat', pesan: akhir.pesan, log: lb }); return; }
+                lapor({ status: 'sukses', nomor: akhir.nomor, spby: akhir.spby, pesan: 'Tersimpan di SAKTI.', log: lb });
+                return;
             }
             lapor({ status: 'jalan', pesan: 'Menyimpan detail dan perintah bayar...' });
             const l2 = await lanjutkan(job);
@@ -783,5 +882,5 @@
     tb.textContent = 'SiMAB: uji isi form'; tb.style.cssText = 'position:fixed;left:8px;bottom:36px;z-index:2147483000;padding:5px 10px;font:11px sans-serif;background:#16a34a;color:#fff;border:0;border-radius:8px;opacity:.9;cursor:pointer';
     tb.onclick = panel;
     if (document.body) document.body.appendChild(tb);
-    self.__skRunner = { jalankan, jalankanPerjadin, lanjutkan, buatWajibPajak, bukaMenu, pastikanHalaman, proses };
+    self.__skRunner = { pilihBast, lanjutBast, simpanBast, jalankan, jalankanPerjadin, lanjutkan, buatWajibPajak, bukaMenu, pastikanHalaman, proses };
 })();
