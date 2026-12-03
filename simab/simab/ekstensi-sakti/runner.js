@@ -25,6 +25,22 @@
         Object.getOwnPropertyDescriptor(proto, 'value').set.call(el, v);
         ['input', 'keyup', 'change', 'blur'].forEach(t => el.dispatchEvent(t === 'keyup' ? new KeyboardEvent(t, { bubbles: true }) : new Event(t, { bubbles: true })));
     }
+    // Isian angka bertopeng (mis. Jumlah di dialog potongan): ketik per digit dengan peristiwa papan ketik lengkap agar model Angular ikut terisi
+    async function ketikAngka(el, v) {
+        el.focus(); el.select && el.select();
+        const set = (x) => Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, x);
+        set(''); el.dispatchEvent(new Event('input', { bubbles: true }));
+        for (const ch of String(v)) {
+            const o = { key: ch, code: 'Digit' + ch, bubbles: true, cancelable: true };
+            el.dispatchEvent(new KeyboardEvent('keydown', o)); el.dispatchEvent(new KeyboardEvent('keypress', o));
+            set(el.value.replace(/\D/g, '') + ch);
+            el.dispatchEvent(new InputEvent('input', { bubbles: true, data: ch, inputType: 'insertText' }));
+            el.dispatchEvent(new KeyboardEvent('keyup', o));
+            await tunggu(25);
+        }
+        el.dispatchEvent(new Event('change', { bubbles: true })); el.dispatchEvent(new Event('blur', { bubbles: true })); el.blur && el.blur();
+        await tunggu(300);
+    }
     // Akar pencarian: dialog paling atas yang terlihat, kalau tidak ada = seluruh halaman
     function akar() { const d = [...document.querySelectorAll('.ui-dialog')].filter(terlihat); return d.length ? d[d.length - 1] : document; }
     function tombolCari(teks, root) {
@@ -398,7 +414,7 @@
                 const d = dialogDengan(/Input\/Ubah Akun Potongan/i); if (!d) throw new Error('Dialog potongan tertutup.');
                 const f = temukan(/^Jumlah/i, 'teks', d); if (!f) throw new Error('Isian Jumlah di dialog potongan tidak ditemukan.');
                 if (f.inp.disabled || f.inp.readOnly) throw new Error('Isian Jumlah potongan terkunci.');
-                isiNilai(f.inp, String(Math.round(x.jumlah))); await tunggu(400);
+                await ketikAngka(f.inp, String(Math.round(x.jumlah))); await tunggu(300);
                 if (f.inp.value.replace(/\D/g, '') !== String(Math.round(x.jumlah))) throw new Error('Jumlah potongan tidak diterima (berisi: ' + f.inp.value + ').');
                 return f.inp.value;
             });
@@ -407,7 +423,7 @@
                 if (!b) throw new Error('Tombol Simpan di dialog potongan tidak ditemukan/nonaktif.');
                 klik(b);
                 const tutup = await sampai(() => !dialogDengan(/Input\/Ubah Akun Potongan/i), 6000);
-                if (!tutup) { const msg = [...document.querySelectorAll('.ui-growl-message, .ui-toast-message, .ui-messages, [class*="toast"]')].filter(terlihat).map(z => bersih(z.textContent, 100)).filter(Boolean); throw new Error('Dialog potongan tidak tertutup setelah Simpan' + (msg.length ? ' (pesan SAKTI: ' + msg.join(' | ') + ')' : '') + '.'); }
+                if (!tutup) { const pe = [...document.querySelectorAll('.ui-dialog')].filter(terlihat).map(z => bersih(z.textContent, 120)).filter(z => /Peringatan/i.test(z)); if (pe.length) { const ok = [...document.querySelectorAll('.ui-dialog button')].filter(terlihat).find(b => /^\s*Oke\s*$/i.test(b.textContent)); if (ok) klik(ok); throw new Error('SAKTI memberi peringatan: ' + pe.join(' | ')); } const msg = [...document.querySelectorAll('.ui-growl-message, .ui-toast-message, .ui-messages, [class*="toast"]')].filter(terlihat).map(z => bersih(z.textContent, 100)).filter(Boolean); throw new Error('Dialog potongan tidak tertutup setelah Simpan' + (msg.length ? ' (pesan SAKTI: ' + msg.join(' | ') + ')' : '') + '.'); }
                 await tunggu(1200); return 'tersimpan';
             });
         }
