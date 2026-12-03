@@ -60,8 +60,8 @@
                 <div style="position:absolute;left:0;top:106px;width:2px;height:38px;background:var(--ios-blue)"></div>
                 <div style="position:absolute;left:-24px;top:144px;width:48px;text-align:center;font-size:10.5px;font-weight:700;color:var(--ios-blue)">Hari ini</div>
                 ${penanda}
-                <style>@keyframes tpDenyut{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--ios-blue) 55%,transparent)}70%{box-shadow:0 0 0 9px transparent}100%{box-shadow:0 0 0 0 transparent}}</style>
-                <span title="Posisi hari ini" style="position:absolute;left:-12px;top:113px;width:24px;height:24px;box-sizing:border-box;border-radius:50%;border:3px solid var(--ios-blue);background:color-mix(in srgb,var(--ios-blue) 22%,transparent);pointer-events:none;animation:tpDenyut 1.8s ease-out infinite"></span></div></div></div>`;
+                <style>@keyframes tpDenyut{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--ios-blue) 55%,transparent)}70%{box-shadow:0 0 0 9px transparent}100%{box-shadow:0 0 0 0 transparent}}@keyframes tpLari{from{transform:translateX(-1.5px) rotate(-4deg)}to{transform:translateX(1.5px) rotate(4deg)}}</style>
+                <span title="Posisi hari ini" style="position:absolute;left:-15px;top:109px;width:30px;height:30px;box-sizing:border-box;border-radius:50%;border:2.5px solid var(--ios-blue);background:var(--panel-bg-solid,#fff);display:flex;align-items:center;justify-content:center;pointer-events:none;animation:tpDenyut 1.8s ease-out infinite"><svg viewBox="0 0 24 24" width="19" height="19" fill="var(--ios-blue)" style="animation:tpLari .6s ease-in-out infinite alternate"><path d="M13.49 5.48c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm-3.6 13.9l1-4.4 2.1 2v6h2v-7.5l-2.1-2 .6-3c1.3 1.5 3.3 2.5 5.5 2.5v-2c-1.9 0-3.5-1-4.3-2.4l-1-1.6c-.4-.6-1-1-1.7-1-.3 0-.5.1-.8.1l-5.2 2.2v4.7h2v-3.4l1.8-.7-1.6 8.1-4.9-1-.4 2 7 1.4z"/></svg></span></div></div></div>`;
     }
 
     window.renderTanggalPenting = async function (container) {
