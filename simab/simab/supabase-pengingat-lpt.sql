@@ -309,3 +309,86 @@ begin
     order by i.waktu desc limit greatest(1, least(coalesce(p_limit, 100), 500));
 end $$;
 grant execute on function public.pengingat_lpt_balasan(int) to authenticated;
+
+-- =====================================================================
+-- Percakapan WA ala "mini WhatsApp" (superadmin): daftar nomor, riwayat pesan, balas dari SiMAB,
+-- bot diam 1 jam setelah superadmin membalas, "bot on" untuk mengaktifkan lagi.
+-- =====================================================================
+alter table public.wa_inbox add column if not exists arah text not null default 'masuk';  -- masuk | bot | superadmin | sistem
+create table if not exists public.wa_bot_diam (
+  no_wa text primary key,
+  sampai timestamptz not null
+);
+alter table public.wa_bot_diam enable row level security;   -- tanpa policy: bot (service key) & fungsi di bawah
+
+create or replace function public.wa_percakapan_daftar()
+returns table (no_wa text, nip text, nama text, terakhir timestamptz, pesan_terakhir text, arah_terakhir text, jumlah bigint, diam_sampai timestamptz)
+language plpgsql security definer set search_path = public as $$
+begin
+  if not public.fn_is_superadmin() then raise exception 'Hanya superadmin'; end if;
+  delete from public.wa_inbox d where d.waktu < now() - interval '90 days';
+  return query
+  with m as (select public.fn_pl_nomor(i.no_wa) as n, i.id, i.waktu, i.pesan, i.arah from public.wa_inbox i),
+  t as (select distinct on (m.n) m.n, m.waktu, m.pesan, m.arah from m where m.n is not null order by m.n, m.waktu desc, m.id desc),
+  c as (select m.n, count(*) as j from m group by m.n)
+  select t.n, k.nip, k.nama, t.waktu, t.pesan, t.arah, c.j,
+         (select b.sampai from public.wa_bot_diam b where public.fn_pl_nomor(b.no_wa) = t.n and b.sampai > now())
+  from t join c on c.n = t.n
+  left join lateral (select kt.nip, pg.nama::text as nama from public.pegawai_kontak kt
+                     left join public.pegawai pg on pg.id::text = kt.nip
+                     where public.fn_pl_nomor(kt.no_wa) = t.n limit 1) k on true
+  order by t.waktu desc;
+end $$;
+grant execute on function public.wa_percakapan_daftar() to authenticated;
+
+create or replace function public.wa_percakapan_pesan(p_no text, p_limit int default 200)
+returns table (id bigint, waktu timestamptz, arah text, pesan text)
+language plpgsql security definer set search_path = public as $$
+begin
+  if not public.fn_is_superadmin() then raise exception 'Hanya superadmin'; end if;
+  return query
+  select x.id, x.waktu, x.arah, x.pesan from (
+    select i.id, i.waktu, i.arah, i.pesan from public.wa_inbox i
+    where public.fn_pl_nomor(i.no_wa) = public.fn_pl_nomor(p_no)
+    order by i.waktu desc, i.id desc limit greatest(1, least(coalesce(p_limit, 200), 500))
+  ) x order by x.waktu asc, x.id asc;
+end $$;
+grant execute on function public.wa_percakapan_pesan(text, int) to authenticated;
+
+-- Superadmin membalas: pesan masuk antrean (diberi tag Superadmin), bot diam 1 jam untuk nomor itu.
+create or replace function public.wa_superadmin_balas(p_no text, p_pesan text)
+returns timestamptz language plpgsql security definer set search_path = public as $$
+declare v_no text := public.fn_pl_nomor(p_no); v_sampai timestamptz := now() + interval '1 hour';
+begin
+  if not public.fn_is_superadmin() then raise exception 'Hanya superadmin'; end if;
+  if v_no is null then raise exception 'Nomor tidak valid'; end if;
+  if coalesce(length(trim(p_pesan)), 0) < 1 or length(p_pesan) > 1500 then raise exception 'Pesan kosong atau terlalu panjang (maks 1500 karakter)'; end if;
+  if not exists (select 1 from public.pegawai_kontak kt where public.fn_pl_nomor(kt.no_wa) = v_no)
+     and not exists (select 1 from public.wa_inbox i where public.fn_pl_nomor(i.no_wa) = v_no) then
+    raise exception 'Nomor tidak dikenal';
+  end if;
+  insert into public.wa_outbox (no_wa, pesan) values (v_no, E'*Superadmin SiMAB*\n' || trim(p_pesan));
+  insert into public.wa_inbox (no_wa, pesan, arah) values (v_no, trim(p_pesan), 'superadmin');
+  insert into public.wa_bot_diam (no_wa, sampai) values (v_no, v_sampai)
+    on conflict (no_wa) do update set sampai = excluded.sampai;
+  return v_sampai;
+end $$;
+grant execute on function public.wa_superadmin_balas(text, text) to authenticated;
+
+-- Aktif/nonaktifkan balasan otomatis bot untuk satu nomor ("bot on" = aktif).
+create or replace function public.wa_bot_atur(p_no text, p_aktif boolean)
+returns timestamptz language plpgsql security definer set search_path = public as $$
+declare v_no text := public.fn_pl_nomor(p_no); v_sampai timestamptz := now() + interval '1 hour';
+begin
+  if not public.fn_is_superadmin() then raise exception 'Hanya superadmin'; end if;
+  if v_no is null then raise exception 'Nomor tidak valid'; end if;
+  if p_aktif then
+    delete from public.wa_bot_diam where public.fn_pl_nomor(no_wa) = v_no;
+    insert into public.wa_inbox (no_wa, pesan, arah) values (v_no, 'Bot SiMAB diaktifkan kembali oleh superadmin', 'sistem');
+    return null;
+  end if;
+  insert into public.wa_bot_diam (no_wa, sampai) values (v_no, v_sampai) on conflict (no_wa) do update set sampai = excluded.sampai;
+  insert into public.wa_inbox (no_wa, pesan, arah) values (v_no, 'Bot SiMAB didiamkan 1 jam oleh superadmin', 'sistem');
+  return v_sampai;
+end $$;
+grant execute on function public.wa_bot_atur(text, boolean) to authenticated;
