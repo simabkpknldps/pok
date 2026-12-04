@@ -127,4 +127,21 @@
         timer = setInterval(() => { if (!document.getElementById('wac')) return clearInterval(timer); if (!sedangKirim && document.activeElement !== ta) segarkan(el); }, 8000);
     }
     window.waChatBuka = buka;
+
+    // Tombol melayang (superadmin saja): di atas tombol Jarwo; saat panel Jarwo terbuka, bergeser ke kiri tombol Jarwo.
+    function fab() {
+        if (!boleh() || document.getElementById('wac-fab')) return;
+        const st = document.createElement('style');
+        st.textContent = `#wac-fab{position:fixed;right:24px;bottom:84px;z-index:8999;width:48px;height:48px;border-radius:50%;border:0;background:#16a34a;color:#fff;font-size:24px;box-shadow:0 6px 18px rgba(0,0,0,.25);cursor:pointer;display:flex;align-items:center;justify-content:center;transition:right .2s,bottom .2s}
+        #wac-fab:hover{filter:brightness(1.08)}
+        body:has(#jw-panel.open) #wac-fab{right:84px;bottom:20px}`;
+        document.head.appendChild(st);
+        const b = document.createElement('button');
+        b.id = 'wac-fab'; b.title = 'Percakapan bot WhatsApp (superadmin)'; b.innerHTML = '<i class="fa-brands fa-whatsapp"></i>';
+        b.onclick = buka;
+        document.body.appendChild(b);
+    }
+    const mulai = () => { fab(); setTimeout(fab, 1500); setTimeout(fab, 5000); };   // jaga-jaga flag superadmin terpasang setelah login
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mulai); else mulai();
+    window.waChatPasangFab = fab;
 })();
