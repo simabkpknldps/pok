@@ -32,6 +32,7 @@ function doPost(e) {
     const data = JSON.parse((e && e.postData && e.postData.contents) || "{}");
     switch (data.action) {
       case "uploadStKegiatan": return uploadStKegiatan(data);
+      case "uploadLptKegiatan": return uploadLptKegiatan(data);
       case "getDokumenFileBase64": return getDokumenFileBase64(data);
       default: return balas_({ status: "error", message: "Action tidak ditemukan: " + data.action });
     }
@@ -45,6 +46,23 @@ function uploadStKegiatan(data) {
     if (!data.fileData) return balas_({ status: "error", message: "File ST tidak ditemukan" });
     const nomor = String(data.nomorST || data.uraian || data.id || "ST").replace(/[\\\/:*?"<>|]/g, "-").trim();
     const fileName = "ST_" + nomor + ".pdf";
+    const folder = folderDoc_();
+    const lama = folder.getFilesByName(fileName);
+    while (lama.hasNext()) lama.next().setTrashed(true); // timpa
+    const blob = Utilities.newBlob(Utilities.base64Decode(data.fileData), "application/pdf", fileName);
+    const file = folder.createFile(blob);
+    file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+    return balas_({ status: "success", link: "https://drive.google.com/file/d/" + file.getId() + "/view", fileName: fileName });
+  } catch (err) {
+    return balas_({ status: "error", message: err.toString() });
+  }
+}
+
+function uploadLptKegiatan(data) {
+  try {
+    if (!data.fileData) return balas_({ status: "error", message: "File LPT tidak ditemukan" });
+    const nomor = String(data.nomorST || data.id || "ST").replace(/[\\\/:*?"<>|]/g, "-").trim();
+    const fileName = "LPT_" + nomor + ".pdf";
     const folder = folderDoc_();
     const lama = folder.getFilesByName(fileName);
     while (lama.hasNext()) lama.next().setTrashed(true); // timpa

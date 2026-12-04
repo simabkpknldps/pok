@@ -238,6 +238,8 @@ function setStatusCell(td, state, info) {
 
     // v1.1: tombol "Kirim ke SiMAB" di bawah status (aktif hanya utk "Belum Ada di SiMAB"). Lihat kirim.js.
     if (typeof simabPasangTombolKirim === 'function') simabPasangTombolKirim(td, state);
+    // v1.2: tombol "Kirim LPT" (hanya bila laporan sudah tersedia). Lihat kirim.js.
+    if (typeof simabPasangTombolLpt === 'function') simabPasangTombolLpt(td, state);
 }
 
 function wireStatusLink(td) {
@@ -290,10 +292,14 @@ function runPendingChecks() {
         }
         pending.forEach(td => {
             const info = res.result[td.dataset.stCode];
+            td.dataset.adaLptLink = info && info.adaLptLink ? '1' : '0';
+            td.dataset.kolomLpt = info && info.kolomLpt === false ? '0' : '1';
             if (!info || !info.found) {
                 setStatusCell(td, 'notfound');
             } else if (info.lptUpdated) {
                 setStatusCell(td, 'found-lpt');
+                // Status baru saja berubah jadi LPT karena laporan tersedia -> dokumennya ikut dikirim otomatis.
+                if (td.dataset.adaLptLink !== '1' && td.dataset.kolomLpt !== '0' && typeof simabAntrikanLptOtomatis === 'function') simabAntrikanLptOtomatis(td);
             } else {
                 setStatusCell(td, 'found');
             }

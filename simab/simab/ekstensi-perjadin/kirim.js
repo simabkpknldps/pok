@@ -251,10 +251,11 @@ function simabGalat(modal, kepala, pasangTutup, pesan, tombol) {
 }
 
 // PDF tidak tertangkap otomatis: pengguna memilih berkas yang diunduhnya sendiri. Resolve {base64,ukuran,via} atau null.
-function simabMintaPdfManual(modal, kepala, pasangTutup, catatan, hidup) {
+function simabMintaPdfManual(modal, kepala, pasangTutup, catatan, hidup, jenis) {
+    const dok = jenis || 'Surat Tugas', caraAmbil = jenis ? 'buka laporannya' : 'klik nomor ST';
     return new Promise(resolve => {
         modal.innerHTML = kepala(`<div style="background:#fffbeb;border:1px solid #fde68a;color:#92400e;border-radius:8px;padding:10px 12px;font-size:13px;margin-bottom:12px;line-height:1.5;">
-            PDF Surat Tugas belum bisa diambil otomatis dari halaman e-Perjadin. Unduh PDF-nya seperti biasa (klik nomor ST), lalu pilih berkasnya di sini. Alur selanjutnya sama.</div>
+            PDF ${dok} belum bisa diambil otomatis dari halaman e-Perjadin. Unduh PDF-nya seperti biasa (${caraAmbil}), lalu pilih berkasnya di sini. Alur selanjutnya sama.</div>
             <input id="simab-fp" type="file" accept="application/pdf,.pdf" style="${SIMAB_INP}">
             <div id="simab-fm" style="font-size:12px;color:#dc2626;margin-top:6px;min-height:16px;"></div>
             <details style="margin-top:8px;font-size:11.5px;color:#64748b;"><summary style="cursor:pointer;">Rincian teknis (kirim ke pengembang bila perlu)</summary>
@@ -436,4 +437,150 @@ function simabSetelahTersimpan(ctx, res, st, pel, uraian) {
     document.querySelectorAll('.simab-status-td').forEach(t => {
         if (t.dataset.stCode === kode) setStatusCell(t, 'found');
     });
+}
+
+
+// =====================================================================
+// v1.2 — Kirim dokumen LPT (Laporan Tersedia) ke SiMAB / Google Drive
+// Tombol manual di sel status, plus otomatis begitu status kegiatan baru saja
+// berubah jadi LPT karena laporannya tersedia (lihat content.js).
+// =====================================================================
+let simabSedangLpt = false;
+const simabAntrianLpt = [];
+
+function simabSelLaporan(td) {
+    const tr = td.parentElement;
+    return tr ? [...tr.children].find(c => !c.classList.contains(STATUS_TD_CLASS) && /laporan\s*tersedia/i.test(c.textContent || '')) : null;
+}
+
+function simabKandidatLaporan(sel) {
+    const hasil = [];
+    const tambah = (el) => { if (el && !hasil.includes(el)) hasil.push(el); };
+    const cocok = (el) => /laporan\s*tersedia/i.test(el.textContent || '');
+    [...sel.querySelectorAll('a')].filter(cocok).forEach(tambah);
+    const semua = [...sel.querySelectorAll('*')].filter(cocok);
+    semua.filter(el => !semua.some(o => o !== el && el.contains(o))).forEach(tambah);
+    [...sel.querySelectorAll('a[href], button, [role="button"], [role="link"], mat-icon, i, svg')].forEach(tambah);   // ikon mata
+    if (!hasil.length) tambah(sel);
+    return hasil.slice(0, 5);
+}
+
+// Tutup pop up bawaan e-Perjadin yang terbuka akibat klik tadi (upaya terbaik).
+function simabTutupPopupSitus() {
+    try {
+        ['keydown', 'keyup'].forEach(t => document.dispatchEvent(new KeyboardEvent(t, { key: 'Escape', code: 'Escape', keyCode: 27, which: 27, bubbles: true })));
+        const bd = document.querySelector('.cdk-overlay-backdrop'); if (bd) bd.click();
+    } catch (e) { /* abaikan */ }
+}
+
+function simabToast(teks, warna) {
+    let t = document.getElementById('simab-toast-lpt');
+    if (!t) {
+        t = document.createElement('div'); t.id = 'simab-toast-lpt';
+        t.style.cssText = 'position:fixed;right:14px;bottom:14px;z-index:999998;max-width:320px;padding:10px 14px;border-radius:10px;font-size:12.5px;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;box-shadow:0 6px 20px rgba(0,0,0,.18);line-height:1.45;';
+        document.body.appendChild(t);
+    }
+    const w = { biru: ['#eff6ff', '#bfdbfe', '#1e40af'], hijau: ['#f0fdf4', '#bbf7d0', '#166534'], merah: ['#fef2f2', '#fecaca', '#991b1b'] }[warna || 'biru'];
+    t.style.background = w[0]; t.style.border = '1px solid ' + w[1]; t.style.color = w[2];
+    t.textContent = teks; t.style.display = 'block';
+    clearTimeout(t._tm); if (warna !== 'biru') t._tm = setTimeout(() => { t.style.display = 'none'; }, 9000);
+}
+
+async function simabTangkapPdfLpt(sel, catatan) {
+    const kandidat = simabKandidatLaporan(sel);
+    catatan.push('elemen laporan yang dicoba: ' + kandidat.map(k => k.tagName.toLowerCase() + (k.getAttribute('href') ? '[href]' : '')).join(', '));
+    for (let i = 0; i < kandidat.length; i++) {
+        try { const r = await simabAmbilPdfDariHalaman(kandidat[i], i === 0 ? 18000 : 8000, catatan); return r; }
+        catch (e) { catatan.push('percobaan laporan ' + (i + 1) + ' tanpa hasil'); }
+    }
+    throw new Error('PDF laporan tidak tertangkap dari halaman e-Perjadin.');
+}
+
+function simabKirimKeSimabLpt(kode, pdf) {
+    return new Promise(resolve => safeSendMessage({ type: 'SIMPAN_LPT', stCode: kode, base64: pdf.base64, fileName: 'LPT_' + kode.replace(/[\\\/:*?"<>|]/g, '-') + '.pdf' }, resolve));
+}
+
+function simabLptSudahTerkirim(td) {
+    td.dataset.adaLptLink = '1';
+    simabPasangTombolLpt(td, 'found');
+}
+
+// Satu pengiriman LPT. otomatis=true: tanpa dialog, hanya toast (gagal -> toast saja).
+async function simabKirimLpt(td, otomatis) {
+    const kode = td.dataset.stCode;
+    const sel = simabSelLaporan(td);
+    if (!kode || !sel) { if (!otomatis) simabToast('Kolom Laporan Kegiatan tidak ditemukan pada baris ini.', 'merah'); return; }
+    simabSedangLpt = true;
+    const catatan = [];
+    let modal = null, overlay = null;
+    const hidup = () => !overlay || overlay.isConnected;
+    const selesai = () => { simabSedangLpt = false; if (overlay) overlay.remove(); const nxt = simabAntrianLpt.shift(); if (nxt) setTimeout(() => simabKirimLpt(nxt, true), 600); };
+    if (!otomatis) {
+        ({ overlay, modal } = simabModal('', '520px'));
+        modal.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;"><h3 style="margin:0;font-size:15px;color:#0369a1;font-weight:700;">⬆ Kirim LPT <span style="color:#64748b;font-weight:600;font-size:13px;">${escHtml(kode)}</span></h3><button id="simab-kx" style="border:none;background:none;font-size:18px;cursor:pointer;color:#94a3b8;">✕</button></div><div id="simab-lp" style="font-size:13px;line-height:1.6;color:#0369a1;">⏳ Membuka laporan di e-Perjadin dan mengambil PDF-nya…</div>`;
+        modal.querySelector('#simab-kx').onclick = () => { simabSedangLpt = false; overlay.remove(); };
+    } else simabToast('Mengambil dokumen LPT ' + kode + ' otomatis…', 'biru');
+
+    let pdf = null;
+    try { pdf = await simabTangkapPdfLpt(sel, catatan); } catch (e) { catatan.push(e.message); }
+    simabTutupPopupSitus();
+    if (!hidup()) { simabSedangLpt = false; return; }
+    if (!pdf) {
+        if (otomatis) { simabToast('LPT ' + kode + ' tidak bisa diambil otomatis. Pakai tombol "Kirim LPT" pada baris itu.', 'merah'); selesai(); return; }
+        const kepala = (isi) => `<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;"><h3 style="margin:0;font-size:15px;color:#0369a1;font-weight:700;">⬆ Kirim LPT <span style="color:#64748b;font-weight:600;font-size:13px;">${escHtml(kode)}</span></h3><button id="simab-kx" style="border:none;background:none;font-size:18px;cursor:pointer;color:#94a3b8;">✕</button></div>${isi || ''}`;
+        const pasangTutup = () => { const x = modal.querySelector('#simab-kx'); if (x) x.onclick = () => { simabSedangLpt = false; overlay.remove(); }; };
+        pdf = await simabMintaPdfManual(modal, kepala, pasangTutup, catatan, hidup, 'LPT');
+        if (!pdf || !hidup()) { selesai(); return; }
+        modal.innerHTML = kepala('<div style="font-size:13px;color:#0369a1;">⏳ Mengunggah ke Drive dan menyambungkan ke SiMAB…</div>');
+        pasangTutup();
+    } else if (modal) modal.querySelector('#simab-lp').textContent = '⏳ PDF terambil (' + Math.round(pdf.ukuran / 1024) + ' KB). Mengunggah ke Drive dan menyambungkan ke SiMAB…';
+
+    const r = await simabKirimKeSimabLpt(kode, pdf);
+    if (r && r.ok) {
+        simabLptSudahTerkirim(td);
+        if (otomatis) simabToast('✓ LPT ' + kode + ' sudah masuk Drive dan tersambung ke SiMAB.', 'hijau');
+        else if (hidup()) {
+            modal.innerHTML = `<div style="background:#f0fdf4;border:1px solid #bbf7d0;color:#166534;border-radius:8px;padding:12px;font-size:13px;line-height:1.6;">✓ Dokumen LPT <b>${escHtml(kode)}</b> tersimpan di Google Drive dan tersambung ke ${r.jumlah} baris kegiatan di SiMAB. Bisa dilihat di tab <b>LPT</b> saat uraian diklik.</div><div style="display:flex;justify-content:flex-end;margin-top:12px;"><button id="simab-ok" style="padding:8px 16px;background:#0369a1;color:#fff;border:none;border-radius:8px;font-size:13px;font-weight:600;cursor:pointer;">Tutup</button></div>`;
+            modal.querySelector('#simab-ok').onclick = () => { simabSedangLpt = false; overlay.remove(); };
+            simabSedangLpt = false; overlay = null;
+            const nxt = simabAntrianLpt.shift(); if (nxt) setTimeout(() => simabKirimLpt(nxt, true), 600);
+            return;
+        }
+    } else {
+        const msg = (r && r.error) || 'Ekstensi tidak terhubung.';
+        if (otomatis) simabToast('LPT ' + kode + ' gagal dikirim: ' + msg, 'merah');
+        else if (hidup()) { modal.innerHTML = `<div style="background:#fef2f2;border:1px solid #fecaca;color:#b91c1c;border-radius:8px;padding:12px;font-size:13px;line-height:1.5;">Gagal mengirim LPT: ${escHtml(msg)}</div><div style="display:flex;justify-content:flex-end;margin-top:12px;"><button id="simab-ok" style="padding:8px 16px;background:#e2e8f0;color:#475569;border:none;border-radius:8px;font-size:13px;font-weight:600;cursor:pointer;">Tutup</button></div>`; modal.querySelector('#simab-ok').onclick = () => { simabSedangLpt = false; overlay.remove(); }; simabSedangLpt = false; overlay = null; return; }
+    }
+    selesai();
+}
+
+// Antrian otomatis (satu per satu agar pop up situs tidak bertabrakan).
+function simabAntrikanLptOtomatis(td) {
+    if (simabAntrianLpt.includes(td)) return;
+    if (simabSedangLpt || simabSedangKirim) simabAntrianLpt.push(td);
+    else simabKirimLpt(td, true);
+}
+
+function simabPasangTombolLpt(td, state) {
+    td.querySelectorAll('.simab-lpt-wrap').forEach(n => n.remove());
+    if (!['found', 'found-lpt'].includes(state)) return;
+    if (td.dataset.laporanTersedia !== '1' || td.dataset.kolomLpt === '0') return;
+    const sudah = td.dataset.adaLptLink === '1';
+    const wrap = document.createElement('div');
+    wrap.className = 'simab-lpt-wrap';
+    wrap.style.cssText = 'margin-top:5px;font-weight:400;';
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'simab-btn-lpt';
+    b.textContent = sudah ? '↻ Kirim ulang LPT' : '⬆ Kirim LPT';
+    b.title = sudah ? 'Dokumen LPT sudah ada di SiMAB. Klik untuk menimpanya dengan yang terbaru.' : 'Buka laporan di e-Perjadin, ambil PDF-nya, simpan ke Google Drive dan sambungkan ke SiMAB';
+    b.style.cssText = 'padding:3px 10px;border-radius:8px;font-size:11.5px;font-weight:600;line-height:1.4;cursor:pointer;' + (sudah ? 'border:1px solid #86efac;background:#f0fdf4;color:#166534;' : 'border:none;background:#0891b2;color:#fff;');
+    b.onclick = (e) => {
+        e.preventDefault(); e.stopPropagation();
+        if (simabSedangLpt || simabSedangKirim) { simabToast('Masih ada pengiriman lain yang berjalan. Coba sebentar lagi.', 'merah'); return; }
+        simabKirimLpt(td, false);
+    };
+    wrap.appendChild(b);
+    if (sudah) { const t = document.createElement('div'); t.textContent = '📎 LPT sudah di Drive'; t.style.cssText = 'font-size:11px;color:#166534;margin-top:2px;'; wrap.appendChild(t); }
+    td.appendChild(wrap);
 }
