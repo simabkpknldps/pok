@@ -1,0 +1,52 @@
+<style>
+    .pg-card { background: #fff; border-radius: 18px; padding: 20px; min-width: 0; }
+    .pg-btn { height: 36px; border-radius: 10px; padding: 0 14px; font-size: 13px; font-weight: 600; cursor: pointer; border: 1px solid #d2d2d7; background: #fff; color: #1d1d1f; white-space: nowrap; }
+    .pg-btn.utama { background: #0071e3; border-color: #0071e3; color: #fff; }
+    .pg-btn.hijau { background: #16a34a; border-color: #16a34a; color: #fff; }
+    .pg-btn:disabled { opacity: .5; cursor: default; }
+    .pg-in { height: 36px; border-radius: 10px; border: 1px solid #d2d2d7; padding: 0 10px; font-size: 13px; background: #fff; }
+    .pg-pill { display: inline-flex; align-items: center; padding: 2px 10px; border-radius: 9999px; font-size: 11.5px; font-weight: 600; white-space: nowrap; }
+    .pg-pill.ok { background: #dcfce7; color: #166534; }
+    .pg-pill.adm { background: #fef3c7; color: #92400e; }
+    .pg-pill.no { background: #fee2e2; color: #991b1b; }
+    .pg-tbl { width: 100%; min-width: 860px; border-collapse: collapse; font-size: 13px; }
+    .pg-tbl th { text-align: left; padding: 9px 10px; background: var(--sidebar-bg); font-weight: 600; }
+    .pg-tbl td { padding: 10px; border-bottom: 1px solid #eef0f3; vertical-align: top; }
+    .pg-kpi { background: #fff; border-radius: 16px; padding: 14px 18px; }
+    .pg-kpi b { display: block; font-size: 22px; }
+    .pg-kpi span { font-size: 12px; color: #6e6e73; }
+</style>
+<div id="pg-root" class="space-y-5">
+    <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+            <h2 class="text-xl font-bold">Pengingat LPT</h2>
+            <p class="text-sm" style="color:#6e6e73">Pelaksana perjalanan dinas yang sudah selesai lebih dari batas hari tetapi LPT belum tercatat, diingatkan lewat WhatsApp.</p>
+        </div>
+        <div class="flex gap-2 flex-wrap">
+            <button class="pg-btn" onclick="pgMuat()"><i class="fa-solid fa-rotate"></i> Segarkan</button>
+            <button id="pg-kirim-semua" class="pg-btn hijau" onclick="pgKirim(null)"><i class="fa-brands fa-whatsapp"></i> Kirim ke semua yang punya nomor</button>
+        </div>
+    </div>
+    <div class="pg-card">
+        <div class="flex flex-wrap items-end gap-4">
+            <label class="flex items-center gap-2 text-sm font-semibold"><input id="pg-otomatis" type="checkbox"> Kirim otomatis setiap hari kerja pukul 08.00 WITA</label>
+            <label class="text-sm">Batas keterlambatan <input id="pg-batas" type="number" min="1" max="60" value="3" class="pg-in" style="width:70px"> hari</label>
+            <label class="text-sm">Ulangi paling cepat tiap <input id="pg-ulang" type="number" min="1" max="30" value="3" class="pg-in" style="width:70px"> hari</label>
+            <button class="pg-btn utama" onclick="pgSimpanAtur()">Simpan pengaturan</button>
+        </div>
+        <p class="text-xs mt-3" style="color:#6e6e73">Pesan masuk ke antrean WhatsApp bot Ayyubi (jeda beberapa detik antar pesan). Nama pelaksana dicocokkan ke data pegawai; nama kembar dilewati. Tombol manual tidak terkena jarak ulang.</p>
+    </div>
+    <div id="pg-kpi" class="grid grid-cols-2 md:grid-cols-4 gap-3"></div>
+    <div class="pg-card">
+        <div class="font-semibold mb-3">Belum LPT</div>
+        <div style="overflow-x:auto"><div id="pg-daftar" class="text-sm text-slate-400">Memuat…</div></div>
+    </div>
+    <div class="pg-card">
+        <div class="flex items-center justify-between gap-3 flex-wrap">
+            <div><div class="font-semibold">Cakupan nomor WhatsApp pegawai</div>
+            <p class="text-xs" style="color:#6e6e73">Pegawai memverifikasi sendiri nomornya di <b>Pengaturan → Keamanan akun</b>. Admin juga bisa mengisi nomor pegawai yang belum punya (ditandai "diisi admin").</p></div>
+            <button class="pg-btn" onclick="pgCakupan()">Tampilkan daftar</button>
+        </div>
+        <div id="pg-cakupan" class="mt-3"></div>
+    </div>
+</div>

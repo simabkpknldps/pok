@@ -24,6 +24,7 @@ const PAGE_INIT = {
     pegawai_impor: () => window.initPegawaiImporPage && window.initPegawaiImporPage(),
     log: () => window.initLogPage && window.initLogPage(),
     monitoring: () => window.initMonitoringPage && window.initMonitoringPage(),
+    pengingat: () => window.initPengingatPage && window.initPengingatPage(),
     addon: () => window.initAddonPage && window.initAddonPage(),
     info: () => window.initInfoPage && window.initInfoPage(),
 };

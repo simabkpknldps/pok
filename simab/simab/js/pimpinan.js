@@ -398,6 +398,15 @@
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', tampil); else tampil();
 })();
 
+// Tombol sidebar "Pengingat LPT": superadmin dan admin kantor
+(function () {
+    const tampil = () => {
+        const b = document.getElementById('nav-pengingat');
+        if (b && (localStorage.getItem('superadmin') === '1' || localStorage.getItem('admin') === '1')) b.classList.remove('hidden');
+    };
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', tampil); else tampil();
+})();
+
 // Tombol sidebar "Monitoring User": superadmin dan admin kantor
 (function () {
     const tampil = () => {
