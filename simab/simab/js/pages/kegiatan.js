@@ -131,6 +131,12 @@ function bindKegiatanEvents() {
         if (btn.classList.contains('kg-btn-konsep')) { if (window.lptBukaEditor) window.lptBukaEditor(tr.dataset.id); return; }
         if (btn.classList.contains('kg-pelaksana-link')) { kgShowPegawaiDetilPopup(btn.dataset.nama); return; }
         else if (btn.classList.contains('kg-jumlah-link')) { kgCopyAngka(btn.dataset.jumlah); return; }
+        else if (btn.classList.contains('kg-btn-wa')) {
+            const rowW = kgAllRows.find(x => String(x.A) === String(tr.dataset.id));
+            const m = String((rowW && rowW.C) || '').match(/ST-[^\s]+/);
+            if (m && window.waPengingatBuka) window.waPengingatBuka({ st: [m[0].replace(/[,;.]+$/, '')] });
+            else alert('Nomor ST tidak ditemukan pada uraian kegiatan ini.');
+        }
         else if (btn.classList.contains('kg-btn-copy')) kgShowCopyPopup(tr); // selalu boleh, apapun status/role
         else if (btn.classList.contains('kg-btn-ubah')) {
             if (bolehAksiTerbatas) kgShowEditPopup(tr);
@@ -322,6 +328,7 @@ function kgRenderTable(rows) {
             <td class="p-2 align-top text-center kg-frz kg-frz-ak">
                 <button type="button" class="kg-btn-menu" title="Aksi"><i class="fa-solid fa-ellipsis-vertical"></i></button>
                 <div class="kg-menu">
+                    ${(window.waPengingatBoleh && window.waPengingatBoleh() && window.lptIsPerjadin && window.lptIsPerjadin(r.B) && /ST-\S+/.test(r.C || '')) ? `<button class="kg-mi kg-btn-wa text-emerald-600" title="Kirim pengingat WhatsApp berdasarkan nomor ST"><i class="fa-brands fa-whatsapp"></i><span>Pengingat WhatsApp</span></button>` : ''}
                     <button class="kg-mi kg-btn-copy" title="Salin Uraian"><i class="fa-solid fa-clipboard"></i><span>Salin uraian</span></button>
                     <button class="kg-mi kg-btn-ubah" title="Ubah"><i class="fa-solid fa-pen-to-square"></i><span>Ubah</span></button>
                     ${(!r.P || r.P === 'Rekam Data') ? `<button class="kg-mi kg-btn-pelaksana" title="Pelaksana"><i class="fa-solid fa-user-check"></i><span>Pelaksana</span></button>` : ''}

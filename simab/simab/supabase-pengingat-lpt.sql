@@ -206,3 +206,77 @@ begin
 exception when others then
   raise notice 'pg_cron belum aktif: aktifkan di Database > Extensions (pg_cron), lalu jalankan ulang berkas ini. Pengiriman manual tetap bisa dipakai. (%)', sqlerrm;
 end $$;
+
+-- =====================================================================
+-- Popup pengingat per nomor ST (dari Daftar Kegiatan dan halaman Pengingat LPT)
+-- =====================================================================
+alter table public.pengingat_lpt_log add column if not exists st text;
+alter table public.pengingat_lpt_log add column if not exists jenis text;
+
+-- Semua pelaksana pada nomor ST tertentu (apa pun statusnya), lengkap dengan status WA dan LPT
+create or replace function public.pengingat_lpt_st(p_kantor text, p_tahun int, p_st text[])
+returns table (st text, kegiatan_id text, tujuan text, mulai text, selesai text, status text, tgl_lpt text,
+               pelaksana text, nip text, nama text, no_wa text, terverifikasi boolean, hari int, terakhir timestamptz)
+language plpgsql stable security definer set search_path = public as
+$$
+begin
+  if not public.fn_pl_boleh(p_kantor) then raise exception 'Tidak berhak'; end if;
+  return query
+  with pg as (
+    select lower(trim(p.nama)) as kn, min(p.id::text) as nip, min(p.nama) as nama
+    from public.pegawai p where p.kantor_id = p_kantor group by lower(trim(p.nama)) having count(*) = 1
+  ), k as (
+    select g.id::text as id, substring(g.uraian from 'ST-[^[:space:]]+') as st, g.tujuan, g.pelaksana, g.status,
+           g.tgl_mulai::text as mulai, g.tgl_selesai::text as selesai, g.tgl_lpt::text as tgl_lpt
+    from public.kegiatan g
+    where g.kantor_id = p_kantor and g.tahun = p_tahun and substring(g.uraian from 'ST-[^[:space:]]+') = any (p_st)
+  )
+  select k.st, k.id, k.tujuan::text, k.mulai, k.selesai, k.status::text, k.tgl_lpt, k.pelaksana::text,
+         pg.nip, pg.nama::text, kt.no_wa::text, (kt.terverifikasi_pada is not null),
+         (case when k.selesai ~ '^\d{4}-\d{2}-\d{2}' then (current_date - substr(k.selesai, 1, 10)::date) end)::int,
+         (select max(x.dibuat_pada) from public.pengingat_lpt_log x where x.kantor_id = p_kantor and x.nip = pg.nip)
+  from k left join pg on pg.kn = lower(trim(k.pelaksana)) left join public.pegawai_kontak kt on kt.nip = pg.nip
+  order by k.st, k.pelaksana;
+end $$;
+grant execute on function public.pengingat_lpt_st(text, int, text[]) to authenticated;
+
+-- Kirim pengingat sesuai pilihan di popup.
+-- p_item: [{"nip":"...","st":["ST-1/KNL.1401/2026", ...]}]; p_pesan memakai {nama} dan {daftar}.
+create or replace function public.pengingat_lpt_kirim_pilihan(p_kantor text, p_tahun int, p_item jsonb, p_pesan text, p_jenis text default 'lpt')
+returns jsonb language plpgsql security definer set search_path = public as
+$$
+declare
+  it jsonb; v_nip text; v_st text[]; v_nama text; v_no text; v_daftar text; v_pesan text; r record;
+  n_ok int := 0; n_gagal int := 0; masalah text[] := '{}';
+begin
+  if not public.fn_pl_boleh(p_kantor) then raise exception 'Tidak berhak'; end if;
+  if coalesce(length(trim(p_pesan)), 0) < 5 or length(p_pesan) > 1500 then raise exception 'Isi pesan kosong atau terlalu panjang (maks 1500 karakter)'; end if;
+  if jsonb_array_length(coalesce(p_item, '[]'::jsonb)) = 0 or jsonb_array_length(p_item) > 100 then raise exception 'Pilih 1 sampai 100 penerima'; end if;
+  for it in select * from jsonb_array_elements(p_item) loop
+    v_nip := it ->> 'nip';
+    select coalesce(array_agg(x), '{}') into v_st from jsonb_array_elements_text(it -> 'st') x;
+    select p.nama::text into v_nama from public.pegawai p where p.id::text = v_nip and p.kantor_id = p_kantor;
+    if v_nama is null then n_gagal := n_gagal + 1; masalah := masalah || ('NIP ' || coalesce(v_nip, '?') || ' tidak ditemukan'); continue; end if;
+    select public.fn_pl_nomor(kt.no_wa) into v_no from public.pegawai_kontak kt where kt.nip = v_nip;
+    if v_no is null then n_gagal := n_gagal + 1; masalah := masalah || (v_nama || ': belum ada nomor WA'); continue; end if;
+    v_daftar := '';
+    for r in
+      select substring(g.uraian from 'ST-[^[:space:]]+') as st, max(g.tujuan) as tujuan, min(g.tgl_mulai::text) as mulai, max(g.tgl_selesai::text) as selesai
+      from public.kegiatan g
+      where g.kantor_id = p_kantor and g.tahun = p_tahun and lower(trim(g.pelaksana)) = lower(trim(v_nama))
+        and substring(g.uraian from 'ST-[^[:space:]]+') = any (v_st)
+      group by 1 order by 1
+    loop
+      v_daftar := v_daftar || '- ' || r.st || ' - ' || coalesce(nullif(r.tujuan, ''), '-')
+        || case when r.selesai ~ '^\d{4}-\d{2}-\d{2}' then ' (selesai ' || to_char(substr(r.selesai, 1, 10)::date, 'DD-MM-YYYY') || ')' else '' end || E'\n';
+    end loop;
+    if v_daftar = '' then n_gagal := n_gagal + 1; masalah := masalah || (v_nama || ': ST tidak ditemukan'); continue; end if;
+    v_pesan := replace(replace(p_pesan, '{nama}', v_nama), '{daftar}', v_daftar);
+    insert into public.wa_outbox (no_wa, pesan) values (v_no, v_pesan);
+    insert into public.pengingat_lpt_log (kantor_id, nip, jumlah_kegiatan, sumber, dikirim_oleh, st, jenis)
+      values (p_kantor, v_nip, cardinality(v_st), 'popup', split_part(coalesce(auth.jwt() ->> 'email', ''), '@', 1), array_to_string(v_st, ', '), left(coalesce(p_jenis, ''), 20));
+    n_ok := n_ok + 1;
+  end loop;
+  return jsonb_build_object('diantrekan', n_ok, 'gagal', n_gagal, 'masalah', to_jsonb(masalah));
+end $$;
+grant execute on function public.pengingat_lpt_kirim_pilihan(text, int, jsonb, text, text) to authenticated;

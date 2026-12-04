@@ -46,11 +46,17 @@ async function pgMuat() {
     box.innerHTML = `<table class="pg-tbl"><thead><tr><th>Pegawai</th><th>Perjalanan belum LPT</th><th>Terlama</th><th>WhatsApp</th><th>Terakhir diingatkan</th><th></th></tr></thead><tbody>` + pgData.map((r, i) => {
         const st = r.no_wa ? (r.terverifikasi ? '<span class="pg-pill ok">terverifikasi</span>' : '<span class="pg-pill adm">diisi admin</span>') : '<span class="pg-pill no">belum ada</span>';
         const keg = (r.kegiatan || []).map(k => `<div>• ${k.st ? '<b>' + pgEsc(k.st) + '</b> · ' : ''}${pgEsc(k.tujuan || '-')} <span style="color:#6e6e73">(selesai ${pgEsc(String(k.selesai).split('-').reverse().join('-'))}, ${k.hari} hari)</span></div>`).join('');
-        const aksi = r.no_wa ? `<button class="pg-btn" onclick="pgKirim(['${pgEsc(r.nip)}'])"><i class="fa-brands fa-whatsapp"></i> Kirim</button>` : `<button class="pg-btn" onclick="pgIsiNomor('${pgEsc(r.nip)}','${pgEsc(r.nama).replace(/'/g, '')}')">Isi nomor</button>`;
+        const aksi = r.no_wa ? `<button class="pg-btn" onclick="pgPopup('${pgEsc(r.nip)}')"><i class="fa-brands fa-whatsapp"></i> Kirim</button>` : `<button class="pg-btn" onclick="pgIsiNomor('${pgEsc(r.nip)}','${pgEsc(r.nama).replace(/'/g, '')}')">Isi nomor</button>`;
         return `<tr><td><b>${pgEsc(r.nama)}</b><div style="font-size:11.5px;color:#6e6e73">${pgEsc(r.nip)}</div></td><td>${keg}</td><td>${r.terlama_hari} hari</td><td>${st}<div style="font-size:11.5px;color:#6e6e73">${pgEsc(pgTelp(r.no_wa))}</div></td><td>${r.terakhir_diingatkan ? new Date(r.terakhir_diingatkan).toLocaleString('id-ID') : '-'}</td><td>${aksi}</td></tr>`;
     }).join('') + '</tbody></table>';
 }
 
+function pgPopup(nip) {
+    const r = pgData.find(x => x.nip === nip); if (!r) return;
+    const st = [...new Set((r.kegiatan || []).map(k => k.st).filter(Boolean))];
+    if (!st.length) { alert('Nomor ST tidak ditemukan pada kegiatan orang ini.'); return; }
+    window.waPengingatBuka({ st, nip });
+}
 async function pgKirim(nips) {
     const target = nips ? pgData.filter(r => nips.includes(r.nip)) : pgData.filter(r => r.no_wa);
     if (!target.length) return;
@@ -81,4 +87,4 @@ async function pgCakupan() {
 }
 
 window.initPengingatPage = initPengingatPage;
-window.pgMuat = pgMuat; window.pgKirim = pgKirim; window.pgSimpanAtur = pgSimpanAtur; window.pgIsiNomor = pgIsiNomor; window.pgCakupan = pgCakupan;
+window.pgMuat = pgMuat; window.pgKirim = pgKirim; window.pgPopup = pgPopup; window.pgSimpanAtur = pgSimpanAtur; window.pgIsiNomor = pgIsiNomor; window.pgCakupan = pgCakupan;

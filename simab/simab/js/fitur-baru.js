@@ -21,6 +21,7 @@ const FITUR_POPUP = {
 
 // Terbaru paling atas. untuk: 'semua' | 'admin' (admin kantor & superadmin)
 const FITUR_UPDATE = [
+    { id: 'u-2026-12-04-pengingat-popup', tanggal: '2026-12-04', untuk: 'admin', judul: 'Pengingat WhatsApp per nomor ST', isi: 'Di Daftar Kegiatan (menu aksi baris perjalanan dinas) dan di halaman Pengingat LPT kini ada popup WhatsApp: pilih nomor ST, pilih siapa saja penerimanya, pilih jenis pesan dan sunting isinya sebelum dikirim. Jalankan ulang supabase-pengingat-lpt.sql.' },
     { id: 'u-2026-12-04-pengingat-lpt', tanggal: '2026-12-04', untuk: 'admin', judul: 'Pengingat LPT lewat WhatsApp', isi: 'Menu baru Pengingat LPT (admin dan superadmin): daftar pelaksana perjalanan dinas yang selesai lebih dari 3 hari tetapi LPT belum tercatat, kirim pengingat ke WhatsApp sekali klik atau otomatis tiap hari kerja pukul 08.00 WITA. Nomor WA dipakai dari verifikasi di Pengaturan > Keamanan akun, atau diisi admin. Jalankan supabase-pengingat-lpt.sql sekali.' },
     { id: 'u-2026-12-03-sd-pnp', tanggal: '2026-12-03', untuk: 'semua', judul: 'Add-on: Sumber Dana PNBP dikenali (PNP)', isi: 'Di SAKTI Sumber Dana PNBP berlabel "PNP"; add-on kini memilihnya. Butuh add-on SAKTI versi 0.10.6.' },
     { id: 'u-2026-12-03-jumlah-potongan-4', tanggal: '2026-12-03', untuk: 'semua', judul: 'Add-on: Jumlah potongan pajak (perbaikan keempat)', isi: 'Percobaan lain untuk digit terakhir Jumlah potongan yang tertinggal. Butuh add-on SAKTI versi 0.10.5.' },
