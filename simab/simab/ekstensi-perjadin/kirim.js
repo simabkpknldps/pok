@@ -469,6 +469,10 @@ function simabKandidatLaporan(sel) {
 function simabTutupPopupSitus() {
     try {
         ['keydown', 'keyup'].forEach(t => document.dispatchEvent(new KeyboardEvent(t, { key: 'Escape', code: 'Escape', keyCode: 27, which: 27, bubbles: true })));
+        const judul = [...document.querySelectorAll('*')].find(e => e.children.length === 0 && /^\s*detail\s*laporan\s*$/i.test(e.textContent || ''));
+        const kotak = judul && (judul.closest('mat-dialog-container, [role="dialog"], .modal, .p-dialog') || judul.parentElement && judul.parentElement.parentElement);
+        const x = kotak && [...kotak.querySelectorAll('button, [role="button"], mat-icon, i, svg')].find(e => /close|tutup|×|✕|x/i.test((e.textContent || '') + (e.getAttribute('aria-label') || '') + (e.className && e.className.baseVal === undefined ? e.className : '')));
+        if (x) x.click();
         const bd = document.querySelector('.cdk-overlay-backdrop'); if (bd) bd.click();
     } catch (e) { /* abaikan */ }
 }
@@ -486,14 +490,32 @@ function simabToast(teks, warna) {
     clearTimeout(t._tm); if (warna !== 'biru') t._tm = setTimeout(() => { t.style.display = 'none'; }, 9000);
 }
 
+// Alur situs: klik "Laporan Tersedia" -> pop up "Detail Laporan" -> tombol "Lihat Nadine" -> PDF Nota Dinas terbuka.
+function simabCariTombolNadine() {
+    return [...document.querySelectorAll('button, a, [role="button"]')].find(e => /lihat\s*nadine/i.test(e.textContent || '') && e.offsetParent !== null) || null;
+}
+function simabTunggu(fn, batasMs) {
+    return new Promise(res => { const t0 = Date.now(); const iv = setInterval(() => { const v = fn(); if (v || Date.now() - t0 > batasMs) { clearInterval(iv); res(v || null); } }, 250); });
+}
+
 async function simabTangkapPdfLpt(sel, catatan) {
     const kandidat = simabKandidatLaporan(sel);
     catatan.push('elemen laporan yang dicoba: ' + kandidat.map(k => k.tagName.toLowerCase() + (k.getAttribute('href') ? '[href]' : '')).join(', '));
-    for (let i = 0; i < kandidat.length; i++) {
-        try { const r = await simabAmbilPdfDariHalaman(kandidat[i], i === 0 ? 18000 : 8000, catatan); return r; }
-        catch (e) { catatan.push('percobaan laporan ' + (i + 1) + ' tanpa hasil'); }
+    let tombol = simabCariTombolNadine();
+    for (let i = 0; i < kandidat.length && !tombol; i++) {
+        try { kandidat[i].click(); } catch (e) { /* abaikan */ }
+        tombol = await simabTunggu(simabCariTombolNadine, 5000);
+        if (!tombol) catatan.push('klik laporan ' + (i + 1) + ': tombol "Lihat Nadine" belum muncul');
     }
-    throw new Error('PDF laporan tidak tertangkap dari halaman e-Perjadin.');
+    if (!tombol) {
+        // Mungkin laporan langsung berupa PDF tanpa pop up detail.
+        for (let i = 0; i < kandidat.length; i++) {
+            try { return await simabAmbilPdfDariHalaman(kandidat[i], 8000, catatan); } catch (e) { catatan.push('klik langsung ' + (i + 1) + ' tanpa PDF'); }
+        }
+        throw new Error('Pop up "Detail Laporan" / tombol "Lihat Nadine" tidak ditemukan.');
+    }
+    catatan.push('tombol "Lihat Nadine" ditemukan');
+    return await simabAmbilPdfDariHalaman(tombol, 30000, catatan);
 }
 
 function simabKirimKeSimabLpt(kode, pdf) {
@@ -517,7 +539,7 @@ async function simabKirimLpt(td, otomatis) {
     const selesai = () => { simabSedangLpt = false; if (overlay) overlay.remove(); const nxt = simabAntrianLpt.shift(); if (nxt) setTimeout(() => simabKirimLpt(nxt, true), 600); };
     if (!otomatis) {
         ({ overlay, modal } = simabModal('', '520px'));
-        modal.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;"><h3 style="margin:0;font-size:15px;color:#0369a1;font-weight:700;">⬆ Kirim LPT <span style="color:#64748b;font-weight:600;font-size:13px;">${escHtml(kode)}</span></h3><button id="simab-kx" style="border:none;background:none;font-size:18px;cursor:pointer;color:#94a3b8;">✕</button></div><div id="simab-lp" style="font-size:13px;line-height:1.6;color:#0369a1;">⏳ Membuka laporan di e-Perjadin dan mengambil PDF-nya…</div>`;
+        modal.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;"><h3 style="margin:0;font-size:15px;color:#0369a1;font-weight:700;">⬆ Kirim LPT <span style="color:#64748b;font-weight:600;font-size:13px;">${escHtml(kode)}</span></h3><button id="simab-kx" style="border:none;background:none;font-size:18px;cursor:pointer;color:#94a3b8;">✕</button></div><div id="simab-lp" style="font-size:13px;line-height:1.6;color:#0369a1;">⏳ Membuka laporan di e-Perjadin (Lihat Nadine) dan mengambil PDF-nya…</div>`;
         modal.querySelector('#simab-kx').onclick = () => { simabSedangLpt = false; overlay.remove(); };
     } else simabToast('Mengambil dokumen LPT ' + kode + ' otomatis…', 'biru');
 
