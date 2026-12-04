@@ -509,7 +509,7 @@ async function savePelaksana(idLama, mak, uraian, tujuan, tglSt, namaUser, pelak
 // =========================================================================
 
 // Alamat Apps Script unggah ST (sama dengan ST_GAS_URL di js/lpt.js web SiMAB).
-const ST_GAS_URL = 'https://script.google.com/macros/s/AKfycbzKLTQtH5SXUomuuhPWk3-JCEMufUMVWAVTBLv9bsjgqO2_xkYFPN8yAO-wd1MdliBPOg/exec';
+const ST_GAS_URL = 'https://script.google.com/macros/s/AKfycby3E_emL2ScDWB-bytx40pCA_sb5wFIqQASRytgvSJuzn-1ZsMb8ld_QdsSSdOCsrzjEg/exec';
 
 // Service worker MV3 bisa dimatikan Chrome saat menunggu lama; panggilan API
 // ekstensi berkala menjaganya tetap hidup selama proses panjang berjalan.
