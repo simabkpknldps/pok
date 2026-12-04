@@ -485,14 +485,19 @@ async function initDashboardPage() {
         const rekapSpmData = computeRekapSpmData(kegiatanRows);
         const perjadinkuRows = computePerjadinkuData(kegiatanRowsRaw, tahunAktif);
         let extra = null;
-        try { extra = computeDashboardExtra(kegiatanRows, rpdRows, rekapSpmData, rpdBerjalanData, data); } catch (e) { console.warn('Data tambahan dashboard:', e); }
+        try {
+            extra = computeDashboardExtra(kegiatanRows, rpdRows, rekapSpmData, rpdBerjalanData, data);
+            // Default: perjalanan MILIK AKUN INI yang sudah terlaksana tapi LPT belum dibuat (sama dengan isi Perjadinku).
+            extra.menungguLpt = (perjadinkuRows || []).filter(k => k.status === 'Terlaksana').length;
+            extra.lptSemua = false;
+        } catch (e) { console.warn('Data tambahan dashboard:', e); }
         container.innerHTML = buildDashboardHtml(data, rpdBerjalanData, rekapSpmData, perjadinkuRows, extra);
         const btnPjd = document.getElementById('dash-pjd-more');
         if (btnPjd) btnPjd.onclick = () => navigate('perjadin');
         container.querySelectorAll('.dash-pjd-lpt').forEach(b => { b.onclick = () => window.lptBukaEditor && window.lptBukaEditor(b.dataset.id); });
         container.querySelectorAll('.dash-pjd-st').forEach(b => { b.onclick = () => window.stBuka && window.stBuka(b.dataset.link, 'Surat Tugas — ' + b.dataset.uraian); });
         initCharts(data);
-        try { if (extra) { initChartRpd(extra); bindAksiCepat(); } } catch (e) { console.warn('Tampilan tambahan dashboard:', e); }
+        try { if (extra) { initChartRpd(extra); bindAksiCepat(); upgradeLptAdmin(kantorAktif, tahunAktif); } } catch (e) { console.warn('Tampilan tambahan dashboard:', e); }
         bindGlobalSearchBar();
         bindRpdBerjalanEvents();
         bindRekapSpmEvents(rekapSpmData);
@@ -638,7 +643,7 @@ function renderSapaPerluTindakan(extra) {
         <div class="ios-panel p-4 lg:flex-[1.4] flex flex-col gap-3">
             <div class="text-[14px] font-bold" style="color:var(--label);">Perlu tindakan</div>
             <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                ${kotak('dash-aksi-lpt', '#8a4b00', '#fff6e6', '#f6dcaa', extra.menungguLpt, 'Menunggu LPT', 'Perjalanan sudah terlaksana, LPT belum dibuat')}
+                ${kotak('dash-aksi-lpt', '#8a4b00', '#fff6e6', '#f6dcaa', extra.menungguLpt, 'LPT Anda belum dibuat', 'Perjalanan Anda yang sudah terlaksana')}
                 ${kotak('dash-aksi-spm', '#0a4bb5', '#eaf1ff', '#c5d8fa', extra.spmBelumSp2d, 'SPM belum SP2D', 'Belum ada tanggal SP2D')}
                 ${dev === null || dev === undefined ? '' : kotak('dash-aksi-rpd', dev > 0 ? '#a5222a' : '#14733c', dev > 0 ? '#fdecee' : '#e3f6ea', dev > 0 ? '#f5c3c8' : '#bfe5cc', 'Rp ' + formatAngka(Math.abs(dev)), dev > 0 ? 'RPD bulan ini belum tercapai' : 'Melampaui RPD bulan ini', 'Deviasi RPD berjalan')}
             </div>
@@ -673,6 +678,22 @@ function initChartRpd(extra) {
     ] }, options: { responsive: true, maintainAspectRatio: false, interaction: { mode: 'index', intersect: false },
         plugins: { legend: { position: 'bottom' }, tooltip: { callbacks: { label: c => c.dataset.label + ': Rp ' + Math.round(c.parsed.y || 0).toLocaleString('id-ID') } } },
         scales: { y: { ticks: { callback: v => v >= 1e9 ? (v / 1e9) + ' M' : v >= 1e6 ? (v / 1e6) + ' jt' : v } } } } });
+}
+
+// Admin/superadmin: angka LPT diganti dengan angka yang sama persis dengan halaman Pengingat LPT (semua pegawai di kantor ini).
+async function upgradeLptAdmin(kantor, tahun) {
+    if (localStorage.getItem('superadmin') !== '1' && localStorage.getItem('admin') !== '1') return;
+    try {
+        const { data, error } = await sb.rpc('fn_pengingat_lpt_daftar', { p_kantor: kantor, p_tahun: tahun, p_batas: 3 });
+        if (error || !Array.isArray(data)) return;
+        const b = document.getElementById('dash-aksi-lpt'); if (!b) return;
+        const jml = data.reduce((a, r) => a + (Number(r.jumlah) || 0), 0);
+        const sp = b.querySelectorAll('span');
+        sp[0].textContent = jml;
+        sp[1].textContent = 'LPT belum masuk';
+        sp[2].textContent = data.length + ' pegawai, lewat 3 hari setelah selesai';
+        b.onclick = () => navigate('pengingat');
+    } catch (e) { /* tetap pakai angka milik akun ini */ }
 }
 
 function bindAksiCepat() {
