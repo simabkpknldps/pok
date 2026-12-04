@@ -2,7 +2,7 @@
 // Deploy TANPA verifikasi JWT (dipanggil sebelum login):
 //   supabase functions deploy jarwo-tamu --no-verify-jwt
 // Memakai secret yang sama dengan fungsi jarwo: GEMINI_KEYS, GROQ_KEYS (dipisah koma).
-// Batas: 10 pesan per percakapan (di klien) dan MAKS_PER_HARI_IP per alamat IP (di sini).
+// Batas: MAKS_PERTANYAAN pertanyaan per alamat IP per JENDELA_JAM jam; jendela dimulai dari pertanyaan pertama, lalu reset penuh.
 declare const Deno: any;
 
 const SB_URL = Deno.env.get("SUPABASE_URL")!;
@@ -12,8 +12,9 @@ const keys = (k: string) => env(k).split(",").map((s) => s.trim()).filter(Boolea
 const models = (k: string, d: string) => env(k, d).split(",").map((s) => s.trim()).filter(Boolean);
 const GEMINI_MODELS = models("GEMINI_MODEL", "gemini-3.5-flash-lite,gemini-3.8-flash");
 const GROQ_MODELS = models("GROQ_MODEL", "openai/gpt-oss-120b");
-const MAKS_PESAN = 10;
-const MAKS_PER_HARI_IP = 40;
+const MAKS_PERTANYAAN = 10;
+const JENDELA_JAM = 5;
+const MAKS_RIWAYAT = 10;   // pesan terakhir yang dikirim sebagai konteks ke AI
 const MAKS_KARAKTER = 600;
 
 const CORS = {
@@ -52,6 +53,10 @@ async function post(url: string, body: unknown, headers: Record<string, string>)
   if (!r.ok) throw new Error(`${r.status} ${t.slice(0, 160)}`);
   return JSON.parse(t);
 }
+function teksSisa(detik: number) {
+  const m = Math.ceil(detik / 60), j = Math.floor(m / 60), mm = m % 60;
+  return ("dalam " + (j ? j + " jam " : "") + (mm || !j ? mm + " menit" : "")).trim();
+}
 const acak = <T>(a: T[]) => { const i = Math.floor(Math.random() * a.length); return a.slice(i).concat(a.slice(0, i)); };
 
 async function tanyaAI(msgs: { role: string; content: string }[]): Promise<string> {
@@ -85,21 +90,27 @@ Deno.serve(async (req: Request) => {
     const msgs = (Array.isArray(b.pesan) ? b.pesan : [])
       .filter((x: any) => x && (x.role === "user" || x.role === "assistant") && typeof x.content === "string")
       .map((x: any) => ({ role: x.role, content: x.content.slice(0, MAKS_KARAKTER) }))
-      .slice(-(MAKS_PESAN * 2));
+      .slice(-(MAKS_RIWAYAT * 2));
     const terakhir = msgs[msgs.length - 1];
     if (!terakhir || terakhir.role !== "user" || !terakhir.content.trim()) return json({ error: "Pesan kosong." }, 400);
-    if (msgs.filter((x: any) => x.role === "user").length > MAKS_PESAN) return json({ error: "Batas 10 pesan tercapai. Masuk ke SiMAB untuk memakai Jarwo sepenuhnya.", batas: true }, 429);
 
     const ip = (req.headers.get("x-forwarded-for") || "").split(",")[0].trim() || "tanpa-ip";
     const ipHash = (await sha256("simab-tamu|" + ip)).slice(0, 32);
-    const sehari = new Date(Date.now() - 86400_000).toISOString();
-    const n = await rest(`jarwo_tamu_log?select=id&ip_hash=eq.${ipHash}&dibuat_pada=gte.${encodeURIComponent(sehari)}`);
-    if (n.length >= MAKS_PER_HARI_IP) return json({ error: "Jatah coba Jarwo hari ini sudah habis. Masuk ke SiMAB untuk memakai Jarwo sepenuhnya.", batas: true }, 429);
-    await rest("jarwo_tamu_log", { method: "POST", body: JSON.stringify({ ip_hash: ipHash }), headers: { Prefer: "return=minimal" } });
+    // Jendela per IP: mulai saat pertanyaan pertama; setelah JENDELA_JAM jam, hitungan kembali nol.
+    const sekarang = Date.now(), lamaMs = JENDELA_JAM * 3600_000;
+    const baris = (await rest(`jarwo_tamu_batas?select=mulai,jumlah&ip_hash=eq.${ipHash}`))[0];
+    let mulai = sekarang, jumlah = 0;
+    if (baris && sekarang - new Date(baris.mulai).getTime() < lamaMs) { mulai = new Date(baris.mulai).getTime(); jumlah = Number(baris.jumlah) || 0; }
+    if (jumlah >= MAKS_PERTANYAAN) {
+      const sisaDetik = Math.max(1, Math.ceil((mulai + lamaMs - sekarang) / 1000));
+      return json({ error: "Batas " + MAKS_PERTANYAAN + " pertanyaan tercapai. Coba lagi " + teksSisa(sisaDetik) + ", atau login untuk akses penuh.", batas: true, sisa_detik: sisaDetik }, 429);
+    }
+    await rest("jarwo_tamu_batas?on_conflict=ip_hash", { method: "POST", body: JSON.stringify({ ip_hash: ipHash, mulai: new Date(mulai).toISOString(), jumlah: jumlah + 1 }), headers: { Prefer: "resolution=merge-duplicates,return=minimal" } });
 
-    if (POLA_DATA.test(terakhir.content)) return json({ jawaban: TOLAK });
+    const sisa = MAKS_PERTANYAAN - (jumlah + 1), sisaDetik = Math.max(1, Math.ceil((mulai + lamaMs - sekarang) / 1000));
+    if (POLA_DATA.test(terakhir.content)) return json({ jawaban: TOLAK, sisa, sisa_detik: sisaDetik });
     const jawaban = await tanyaAI(msgs);
-    return json({ jawaban });
+    return json({ jawaban, sisa, sisa_detik: sisaDetik });
   } catch (e) {
     return json({ error: "Jarwo sedang tidak bisa menjawab. Coba lagi sebentar." }, 500);
   }
