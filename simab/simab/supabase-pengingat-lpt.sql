@@ -1,7 +1,7 @@
 -- =====================================================================
 -- Pengingat LPT lewat WhatsApp
 -- Pelaksana perjalanan dinas (MAK 524111/524113) yang tgl_selesai-nya sudah lewat
--- lebih dari N hari (bawaan 3) tetapi tgl_lpt masih kosong diingatkan lewat WA.
+-- lebih dari N hari (bawaan 3), berstatus Terlaksana, dan tgl_lpt masih kosong diingatkan lewat WA.
 -- Pesan masuk ke antrean wa_outbox yang sudah dikirim bot Ayyubi (wa-outbox-worker.js).
 -- Jalankan SEKALI di Supabase > SQL Editor. Aman dijalankan ulang.
 -- Prasyarat: supabase-keamanan-akun.sql sudah dijalankan (tabel pegawai_kontak, wa_outbox).
@@ -112,6 +112,7 @@ begin
     from public.kegiatan g
     where g.kantor_id = p_kantor and g.tahun = p_tahun
       and (g.mak like '%524111%' or g.mak like '%524113%')
+      and g.status = 'Terlaksana'          -- hanya yang berstatus Terlaksana; LPT/Terbayar/Selesai diabaikan walau tgl_lpt kosong
       and coalesce(nullif(trim(g.tgl_lpt::text), ''), '') = ''
       and coalesce(g.pelaksana, '') <> ''
   ), lewat as (
