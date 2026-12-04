@@ -313,7 +313,4 @@
     };
     window.pgiTest = { pangkatCocok, jenisKePns, kolomKe };
 
-    // tombol sidebar hanya untuk admin / superadmin
-    const tampil = () => { const b = document.getElementById('nav-pegawai-impor'); if (b && isAdmin()) b.classList.remove('hidden'); };
-    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', tampil); else tampil();
 })();
