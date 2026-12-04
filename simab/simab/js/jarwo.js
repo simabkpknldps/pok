@@ -364,8 +364,9 @@
         };
         const hitung = () => {
           const ex = [...exw.querySelectorAll('[data-ex]')];
-          const total = (Number(jmEl && jmEl.value) || 0) + ex.reduce((t, e) => t + (Number(e.querySelector('[data-exjm]').value) || 0), 0);
-          extot.textContent = ex.length ? 'Satu SPBy memuat ' + (ex.length + 1) + ' detail · total ' + rp(total) + ' (Jumlah di atas = detail pertama)' : '';
+          const total = Number(jmEl && jmEl.value) || 0;
+          const pertama = total - ex.reduce((t, e) => t + (Number(e.querySelector('[data-exjm]').value) || 0), 0);
+          extot.textContent = ex.length ? 'Satu SPBy memuat ' + (ex.length + 1) + ' detail · total ' + rp(total) + ' (Jumlah di atas = total kuitansi) · detail pertama ' + rp(pertama) + (pertama <= 0 ? ' — terlalu kecil, periksa jumlah detail lain' : '') : '';
         };
         exadd.onclick = () => {
           if (!akunPrimer()) { alert('Pilih MAK detail pertama dulu.'); return; }
@@ -456,8 +457,9 @@
       rows = baris('Uraian', v('ur'), true) + baris('Penyedia', v('pv')) + baris('Jumlah', rp(v('jm'))) + baris('Tgl kuitansi', tg(v('tk'))) + baris('Tgl bayar', tg(v('tb'))) + baris('Lokasi', v('lk')) + baris('MAK', v('mk'));
       const exs = [...c.querySelectorAll('[data-ex]')].map(e => ({ m: e.querySelector('[data-exmak]').value, j: Number(e.querySelector('[data-exjm]').value) || 0 }));
       if (exs.length) {
-        const tot = exs.reduce((t, x) => t + x.j, Number(v('jm')) || 0);
-        extra = '<div style="margin-top:4px;color:#666">Satu SPBy, ' + (exs.length + 1) + ' detail</div>' + [{ m: v('mk'), j: Number(v('jm')) || 0 }].concat(exs).map(x => `<div style="display:flex;justify-content:space-between;gap:8px"><span>${esc(x.m)}</span><span>${rp(x.j)}</span></div>`).join('') +
+        const tot = Number(v('jm')) || 0;
+        const pertamaJ = tot - exs.reduce((t, x) => t + x.j, 0);   // Jumlah di atas = total kuitansi; detail pertama = sisanya
+        extra = '<div style="margin-top:4px;color:#666">Satu SPBy, ' + (exs.length + 1) + ' detail</div>' + [{ m: v('mk'), j: pertamaJ }].concat(exs).map(x => `<div style="display:flex;justify-content:space-between;gap:8px"><span>${esc(x.m)}</span><span>${rp(x.j)}</span></div>`).join('') +
           `<div style="display:flex;justify-content:space-between;gap:8px;border-top:1px solid #e5e5ea;margin-top:3px;padding-top:3px"><b>Total</b><b>${rp(tot)}</b></div>`;
       }
     } else {
@@ -515,6 +517,7 @@
       const ex = [...c.querySelectorAll('[data-ex]')].map(e => ({ mak: e.querySelector('[data-exmak]').value.trim(), jumlah: Number(e.querySelector('[data-exjm]').value) || 0 }));
       if (ex.length) {
         if (ex.some(e => !e.mak || e.jumlah <= 0)) throw new Error('Isi detail dan jumlah pada setiap detail tambahan (atau hapus barisnya).');
+        if ((Number(v('jm')) || 0) - ex.reduce((t, e) => t + e.jumlah, 0) <= 0) throw new Error('Jumlah detail tambahan sudah sama dengan atau melebihi total kuitansi, sehingga detail pertama tidak bernilai. Periksa jumlahnya.');
         const semua = [mak].concat(ex.map(e => e.mak));
         if (new Set(semua).size !== semua.length) throw new Error('Ada detail yang dipilih dua kali dalam satu SPBy.');
         const akunDi = x => String(x).split('.')[5];
@@ -530,12 +533,13 @@
         ...(ex.length ? { sakti_paket: idKu } : {})
       });
       const idEx = ex.map(() => kgGenerateRandomId(10));
-      const semuaBaris = [dasarBaris(idKu, mak, Number(v('jm')) || 0)].concat(ex.map((e, i) => dasarBaris(idEx[i], e.mak, e.jumlah)));
+      const jmPertama = (Number(v('jm')) || 0) - ex.reduce((t, e) => t + e.jumlah, 0);   // total kuitansi dikurangi detail tambahan
+      const semuaBaris = [dasarBaris(idKu, mak, jmPertama)].concat(ex.map((e, i) => dasarBaris(idEx[i], e.mak, e.jumlah)));
       let { error } = await sb.from('kegiatan').insert(semuaBaris);
       if (error && /jenis_bayar/i.test(error.message || '')) { semuaBaris.forEach(b => { delete b.jenis_bayar; }); ({ error } = await sb.from('kegiatan').insert(semuaBaris)); }   // kolom belum dibuat
       if (error) throw new Error(/sakti_paket/i.test(error.message) ? 'Kolom sakti_paket belum ada di database. Jalankan supabase-sakti-paket.sql di Supabase terlebih dulu. (' + error.message + ')' : error.message);
       // Bahan untuk pencatatan otomatis ke SAKTI (dijalankan setelah konfirmasi tersimpan tampil)
-      const rincian = [{ id: idKu, mak, jumlah: Number(v('jm')) || 0, uraian: urKu }].concat(ex.map((e, i) => ({ id: idEx[i], mak: e.mak, jumlah: e.jumlah, uraian: urKu })));
+      const rincian = [{ id: idKu, mak, jumlah: jmPertama, uraian: urKu }].concat(ex.map((e, i) => ({ id: idEx[i], mak: e.mak, jumlah: e.jumlah, uraian: urKu })));
       if (!noSpby && !MOBILE) d._sakti = { id: idKu, mak, uraian: urKu, pelaksana: v('pv'), tglBayar: normDate(tb), tglMulai: normDate(tk), jumlah: rincian.reduce((t, r) => t + r.jumlah, 0), jenis: v('jn') || (window.saktiPref ? window.saktiPref.jenis() : 'UP'), petunjukItem: ((c.__pokUraian || {})[mak]) || '', rincian, potongan };
       // Foto/PDF kuitansi yang dibaca Jarwo -> Google Drive, tautan masuk kegiatan.dokumen_link
       if (d._file && window.kuitansiUnggah) {
