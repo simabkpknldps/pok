@@ -21,7 +21,6 @@ const PAGE_INIT = {
     referensi: () => window.initReferensiPage && window.initReferensiPage(),
     perbantuan: () => window.initPerbantuanPage && window.initPerbantuanPage(),
     pok_impor: () => window.initPokImporPage && window.initPokImporPage(),
-    pegawai_impor: () => window.initPegawaiImporPage && window.initPegawaiImporPage(),
     log: () => window.initLogPage && window.initLogPage(),
     monitoring: () => window.initMonitoringPage && window.initMonitoringPage(),
     pengingat: () => window.initPengingatPage && window.initPengingatPage(),

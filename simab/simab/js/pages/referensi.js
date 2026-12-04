@@ -196,6 +196,16 @@ function initReferensiPage() {
 
     const sbmSearchEl = document.getElementById('ref-sbm-search');
     if (sbmSearchEl) sbmSearchEl.oninput = (e) => refRenderSbmTable(e.target.value);
+    // Impor pegawai (admin satker & superadmin) kini ada di tab Pegawai
+    const btnImpor = document.getElementById('ref-btnImporPegawai'), panelImpor = document.getElementById('ref-pegawai-impor');
+    if (btnImpor && panelImpor && (localStorage.getItem('admin') === '1' || localStorage.getItem('superadminMode') === '1' || localStorage.getItem('superadmin') === '1')) {
+        btnImpor.classList.remove('hidden');
+        btnImpor.onclick = () => {
+            const buka = panelImpor.classList.toggle('hidden') === false;
+            if (buka && window.initPegawaiImporPage) window.initPegawaiImporPage();
+            btnImpor.innerHTML = buka ? '<i class="fa-solid fa-xmark mr-1"></i> Tutup impor' : '<i class="fa-solid fa-users-gear mr-1"></i> Impor dari Excel';
+        };
+    }
     const pegawaiSearchEl = document.getElementById('ref-pegawai-search');
     if (pegawaiSearchEl) pegawaiSearchEl.oninput = (e) => refRenderPegawaiTable(e.target.value);
     const rekeningSearchEl = document.getElementById('ref-rekening-search');
