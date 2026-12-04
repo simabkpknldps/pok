@@ -67,7 +67,7 @@
         let sd = String(d.sd || '').toUpperCase();
         if (!sd) sd = /PNBP/i.test(rin[0].mak) ? 'PNBP' : (/\bRM\b/i.test(rin[0].mak) ? 'RM' : '');
         let tgl = String(d.tglBayar || d.tglMulai || '').slice(0, 10);
-        if (!/^\d{4}-\d{2}-\d{2}$/.test(tgl) || tgl > hariIni()) tgl = hariIni();
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(tgl) || tgl > hariIni() || tgl.slice(0, 4) !== hariIni().slice(0, 4)) tgl = hariIni();   // SAKTI menolak tahun transaksi yang beda dari tahun login
         const details = rin.map(r => {
             const p = r.petunjuk || {};
             return { jumlah: Math.round(Number(r.jumlah) || 0), petunjukItem: String(p.uraian || r.petunjukItem || '').trim(), ordinal: p.ordinal || 0, kembar: p.kembar || 1, lok: p.lok || null, selaluCek: akun === '521115' };
