@@ -45,7 +45,7 @@ async function pgMuat() {
     if (!pgData.length) { box.innerHTML = '<div style="padding:12px;color:#166534">Tidak ada perjalanan dinas yang terlambat LPT. 🎉</div>'; return; }
     box.innerHTML = `<table class="pg-tbl"><thead><tr><th>Pegawai</th><th>Perjalanan belum LPT</th><th>Terlama</th><th>WhatsApp</th><th>Terakhir diingatkan</th><th></th></tr></thead><tbody>` + pgData.map((r, i) => {
         const st = r.no_wa ? (r.terverifikasi ? '<span class="pg-pill ok">terverifikasi</span>' : '<span class="pg-pill adm">diisi admin</span>') : '<span class="pg-pill no">belum ada</span>';
-        const keg = (r.kegiatan || []).map(k => `<div>• ${pgEsc(k.tujuan || '-')} <span style="color:#6e6e73">(selesai ${pgEsc(String(k.selesai).split('-').reverse().join('-'))}, ${k.hari} hari)</span></div>`).join('');
+        const keg = (r.kegiatan || []).map(k => `<div>• ${k.st ? '<b>' + pgEsc(k.st) + '</b> · ' : ''}${pgEsc(k.tujuan || '-')} <span style="color:#6e6e73">(selesai ${pgEsc(String(k.selesai).split('-').reverse().join('-'))}, ${k.hari} hari)</span></div>`).join('');
         const aksi = r.no_wa ? `<button class="pg-btn" onclick="pgKirim(['${pgEsc(r.nip)}'])"><i class="fa-brands fa-whatsapp"></i> Kirim</button>` : `<button class="pg-btn" onclick="pgIsiNomor('${pgEsc(r.nip)}','${pgEsc(r.nama).replace(/'/g, '')}')">Isi nomor</button>`;
         return `<tr><td><b>${pgEsc(r.nama)}</b><div style="font-size:11.5px;color:#6e6e73">${pgEsc(r.nip)}</div></td><td>${keg}</td><td>${r.terlama_hari} hari</td><td>${st}<div style="font-size:11.5px;color:#6e6e73">${pgEsc(pgTelp(r.no_wa))}</div></td><td>${r.terakhir_diingatkan ? new Date(r.terakhir_diingatkan).toLocaleString('id-ID') : '-'}</td><td>${aksi}</td></tr>`;
     }).join('') + '</tbody></table>';

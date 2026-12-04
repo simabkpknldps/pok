@@ -86,11 +86,11 @@ begin
     for it in select * from jsonb_array_elements(r.kegiatan) loop
       i := i + 1;
       exit when i > 6;
-      baris := baris || i || '. ' || coalesce(it->>'tujuan', '-') || ' (selesai ' || to_char((it->>'selesai')::date, 'DD-MM-YYYY') || ', ' || (it->>'hari') || ' hari lalu)' || E'\n';
+      baris := baris || i || '. ' || case when coalesce(it->>'st', '') <> '' then (it->>'st') || ' - ' else '' end || coalesce(it->>'tujuan', '-') || ' (selesai ' || to_char((it->>'selesai')::date, 'DD-MM-YYYY') || ', ' || (it->>'hari') || ' hari lalu)' || E'\n';
     end loop;
     if r.jumlah > 6 then baris := baris || '...dan ' || (r.jumlah - 6) || ' lainnya' || E'\n'; end if;
-    pesan := 'Yth. ' || r.nama || E',\n\nSiMAB mengingatkan: ' || r.jumlah || ' perjalanan dinas Anda sudah selesai lebih dari ' || cfg.batas_hari || E' hari, tetapi LPT-nya belum tercatat di bendahara.\n\n' || baris
-          || E'\nMohon segera serahkan LPT. Abaikan pesan ini bila sudah diserahkan (data akan diperbarui setelah dicatat bendahara).\n\n_Pesan otomatis dari SiMAB._';
+    pesan := 'Yth. ' || r.nama || E',\n\nSiMAB mengingatkan: ' || r.jumlah || ' perjalanan dinas Anda sudah selesai lebih dari ' || cfg.batas_hari || E' hari, tetapi LPT-nya belum tercatat.\n\n' || baris
+          || E'\nMohon segera dilengkapi di e-Perjadin masing-masing, dan ingatkan rekan setim Anda untuk mengirim di e-Perjadin.\n\n_Pesan otomatis dari SiMAB (akan berhenti sendiri setelah LPT tercatat)._';
     insert into public.wa_outbox (no_wa, pesan) values (no, pesan);
     insert into public.pengingat_lpt_log (kantor_id, nip, jumlah_kegiatan, sumber, dikirim_oleh) values (p_kantor, r.nip, r.jumlah, p_sumber, p_oleh);
     n_ok := n_ok + 1;
@@ -122,7 +122,7 @@ begin
   )
   select pg.nip, pg.nama, kt.no_wa, (kt.terverifikasi_pada is not null),
          count(*)::int, max(l.hari)::int,
-         jsonb_agg(jsonb_build_object('id', l.id, 'tujuan', coalesce(nullif(l.tujuan, ''), left(l.uraian, 70)), 'selesai', l.selesai, 'hari', l.hari) order by l.selesai),
+         jsonb_agg(jsonb_build_object('id', l.id, 'st', coalesce(substring(l.uraian from 'ST-[^[:space:]]+'), ''), 'tujuan', coalesce(nullif(l.tujuan, ''), left(l.uraian, 70)), 'selesai', l.selesai, 'hari', l.hari) order by l.selesai),
          (select max(x.dibuat_pada) from public.pengingat_lpt_log x where x.kantor_id = p_kantor and x.nip = pg.nip)
   from lewat l
   join pg on pg.kn = lower(trim(l.pelaksana))
