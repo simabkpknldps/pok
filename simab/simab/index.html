@@ -101,6 +101,23 @@
     <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@400;600;700&family=Ubuntu:wght@400;500;700&display=swap">
     <link rel="stylesheet" href="css/tema.css?v=8">
     <script src="js/tema.js?v=4"></script>
+    <style>
+        #abOv{position:fixed;inset:0;z-index:100002;background:rgba(20,14,60,.45);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);display:flex;align-items:center;justify-content:center;padding:16px}
+        #abOv .ab-box{width:100%;max-width:520px;max-height:84vh;display:flex;flex-direction:column;background:rgba(255,255,255,.95);border-radius:24px;box-shadow:0 30px 80px rgba(30,20,90,.45);overflow:hidden;color:#1d1d1f;animation:abMasuk .22s ease-out}
+        @keyframes abMasuk{from{opacity:0;transform:translateY(12px) scale(.98)}to{opacity:1;transform:none}}
+        #abOv .ab-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:22px 24px 16px;background:linear-gradient(135deg,#6a4cff 0%,#4d86e8 100%);color:#fff}
+        #abOv .ab-t{font-size:20px;font-weight:700}
+        #abOv .ab-s{font-size:13px;opacity:.85;margin-top:2px}
+        #abOv .ab-x{width:36px;height:36px;border:0;border-radius:10px;background:rgba(255,255,255,.18);color:#fff;font-size:22px;line-height:1;cursor:pointer}
+        #abOv .ab-x:hover{background:rgba(255,255,255,.3)}
+        #abOv .ab-body{overflow:auto;padding:8px 24px 12px}
+        #abOv .ab-tgl{position:sticky;top:0;background:rgba(255,255,255,.96);padding:12px 0 6px;font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#6a4cff}
+        #abOv .ab-item{padding:10px 0 12px 14px;border-left:2px solid #d9d4ff;margin-left:3px}
+        #abOv .ab-j{font-size:14px;font-weight:600;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+        #abOv .ab-adm{font-size:10px;font-weight:700;padding:2px 7px;border-radius:999px;background:#e9e5ff;color:#4a35c9}
+        #abOv .ab-i{font-size:13px;line-height:1.5;color:#4a4a57;margin-top:3px}
+        #abOv .ab-foot{padding:12px 24px;font-size:12px;color:#6e6e73;border-top:1px solid #ececf2;background:#fafafd}
+    </style>
 </head>
 <body class="min-h-screen flex items-center justify-center p-4" style="color: var(--label);">
 
@@ -348,14 +365,35 @@
             }
             try {
                 const src = await (await fetch('js/fitur-baru.js', { cache: 'no-cache' })).text();
-                const m = src.match(/FITUR_UPDATE\s*=\s*\[[\s\S]*?judul:\s*'([^']+)'/);
-                const tg = src.match(/FITUR_UPDATE\s*=\s*\[[\s\S]*?tanggal:\s*'(\d{4})-(\d{2})-(\d{2})'/);
-                if (m) {
-                    const bln = ['Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des'];
-                    const c = document.getElementById('chipBaru'); c.textContent = (tg ? 'Pembaruan ' + parseInt(tg[3]) + ' ' + bln[parseInt(tg[2]) - 1] : 'Pembaruan terakhir'); c.classList.remove('hidden');
-                    const a = document.getElementById('linkBaru'); a.classList.remove('hidden'); a.title = m[1];
-                    a.addEventListener('click', ev => { ev.preventDefault(); alert('Pembaruan terakhir:\n' + m[1] + '\n\nDaftar lengkap ada di lonceng notifikasi setelah masuk.'); });
-                }
+                const re = /tanggal:\s*'(\d{4})-(\d{2})-(\d{2})',\s*untuk:\s*'([^']+)',\s*judul:\s*'((?:[^'\\]|\\.)*)',\s*isi:\s*'((?:[^'\\]|\\.)*)'/g;
+                const ub = t => t.replace(/\\'/g, "'");
+                const daftar = [];
+                for (const m of src.matchAll(re)) daftar.push({ y: +m[1], mo: +m[2], d: +m[3], untuk: m[4], judul: ub(m[5]), isi: ub(m[6]) });
+                if (!daftar.length) return;
+                daftar.sort((a, b) => (b.y * 10000 + b.mo * 100 + b.d) - (a.y * 10000 + a.mo * 100 + a.d));
+                const bln = ['Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des'];
+                const blnPenuh = ['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'];
+                const c = document.getElementById('chipBaru'); c.textContent = 'Pembaruan ' + daftar[0].d + ' ' + bln[daftar[0].mo - 1]; c.classList.remove('hidden');
+                const a = document.getElementById('linkBaru'); a.classList.remove('hidden');
+                const esc = v => String(v).replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
+                a.addEventListener('click', ev => {
+                    ev.preventDefault();
+                    let grup = '', html = '';
+                    daftar.slice(0, 30).forEach(u => {
+                        const g = u.d + ' ' + blnPenuh[u.mo - 1] + ' ' + u.y;
+                        if (g !== grup) { grup = g; html += '<div class="ab-tgl">' + g + '</div>'; }
+                        html += '<div class="ab-item"><div class="ab-j">' + esc(u.judul) + (u.untuk === 'admin' ? '<span class="ab-adm">Admin</span>' : '') + '</div><div class="ab-i">' + esc(u.isi) + '</div></div>';
+                    });
+                    const ov = document.createElement('div'); ov.id = 'abOv';
+                    ov.innerHTML = '<div class="ab-box" role="dialog" aria-modal="true" aria-label="Apa yang baru"><div class="ab-head"><div><div class="ab-t">Apa yang baru</div><div class="ab-s">Pembaruan terakhir SiMAB</div></div><button type="button" class="ab-x" aria-label="Tutup">&times;</button></div><div class="ab-body">' + html + '</div><div class="ab-foot">Setelah masuk, pembaruan juga muncul di lonceng notifikasi.</div></div>';
+                    const tutup = () => { ov.remove(); document.removeEventListener('keydown', esk); };
+                    const esk = e2 => { if (e2.key === 'Escape') tutup(); };
+                    ov.addEventListener('click', e2 => { if (e2.target === ov) tutup(); });
+                    ov.querySelector('.ab-x').addEventListener('click', tutup);
+                    document.addEventListener('keydown', esk);
+                    document.body.appendChild(ov);
+                    ov.querySelector('.ab-x').focus();
+                });
             } catch (e) { }
         })();
 
