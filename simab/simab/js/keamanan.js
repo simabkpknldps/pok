@@ -286,6 +286,7 @@
                     const j = await panggil({ aksi: 'login_verifikasi', nip, kode });
                     try { await onToken(nip, j.token_hash); }
                     catch (e) { throw new Error(petaGalat ? petaGalat(e) : (e.message || 'Gagal masuk.')); }
+                    ov.remove(); // tutup dialog agar pilihan mode/kantor di belakangnya terlihat
                 }, box);
             };
         };
