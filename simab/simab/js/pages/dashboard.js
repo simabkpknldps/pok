@@ -484,12 +484,15 @@ async function initDashboardPage() {
         const rpdBerjalanData = computeRpdBerjalanData(kegiatanRows, rpdRows, rpdBerjalanRows);
         const rekapSpmData = computeRekapSpmData(kegiatanRows);
         const perjadinkuRows = computePerjadinkuData(kegiatanRowsRaw, tahunAktif);
-        container.innerHTML = buildDashboardHtml(data, rpdBerjalanData, rekapSpmData, perjadinkuRows);
+        let extra = null;
+        try { extra = computeDashboardExtra(kegiatanRows, rpdRows, rekapSpmData, rpdBerjalanData, data); } catch (e) { console.warn('Data tambahan dashboard:', e); }
+        container.innerHTML = buildDashboardHtml(data, rpdBerjalanData, rekapSpmData, perjadinkuRows, extra);
         const btnPjd = document.getElementById('dash-pjd-more');
         if (btnPjd) btnPjd.onclick = () => navigate('perjadin');
         container.querySelectorAll('.dash-pjd-lpt').forEach(b => { b.onclick = () => window.lptBukaEditor && window.lptBukaEditor(b.dataset.id); });
         container.querySelectorAll('.dash-pjd-st').forEach(b => { b.onclick = () => window.stBuka && window.stBuka(b.dataset.link, 'Surat Tugas — ' + b.dataset.uraian); });
         initCharts(data);
+        try { if (extra) { initChartRpd(extra); bindAksiCepat(); } } catch (e) { console.warn('Tampilan tambahan dashboard:', e); }
         bindGlobalSearchBar();
         bindRpdBerjalanEvents();
         bindRekapSpmEvents(rekapSpmData);
@@ -580,7 +583,107 @@ function renderPerjadinkuCard(rows) {
     </div>`;
 }
 
-function buildDashboardHtml(data, rpdBerjalanData, rekapSpmData, perjadinkuRows) {
+// ============================================================
+// DATA TAMBAHAN UNTUK TAMPILAN BARU (hanya membaca, tidak mengubah data apa pun)
+// ============================================================
+function computeDashboardExtra(kegiatanRows, rpdRows, rekapSpmData, rpdBerjalanData, data) {
+    // Alur perjalanan dinas: posisi saat ini tiap baris (per pelaksana) menurut status
+    const alur = PJD_STATUS_URUT.map(st => ({ status: st, jumlah: 0 }));
+    let totalPjd = 0;
+    kegiatanRows.forEach(k => {
+        if (!isPerjadinMak(k.mak)) return;
+        const a = alur.find(x => x.status === k.status);
+        if (a) { a.jumlah++; totalPjd++; }
+    });
+    // Realisasi vs RPD per bulan (kumulatif). Realisasi = jumlah kegiatan yang tgl SP2D/bayarnya jatuh di bulan itu.
+    const rpdBulan = new Array(12).fill(0), realBulan = new Array(12).fill(0);
+    (rpdRows || []).forEach(r => { const b = Number(r.bulan_ke); if (b >= 1 && b <= 12) rpdBulan[b - 1] += Number(r.nilai) || 0; });
+    kegiatanRows.forEach(k => {
+        if (!(k.tgl_sp2d || k.nomor_spm)) return;
+        const d = new Date(k.tgl_sp2d || k.tgl_bayar);
+        if (!isNaN(d.getTime())) realBulan[d.getMonth()] += Number(k.jumlah) || 0;
+    });
+    const kum = a => { let t = 0; return a.map(v => (t += v)); };
+    const bulanIni = new Date().getMonth();
+    const rpdKum = kum(rpdBulan), realKum = kum(realBulan).map((v, i) => i <= bulanIni ? v : null);
+    // Hitungan "perlu tindakan"
+    const menungguLpt = (alur.find(x => x.status === 'Terlaksana') || {}).jumlah || 0;
+    const spmBelumSp2d = (rekapSpmData || []).filter(r => !r.tglSp2d).length;
+    const paguTotal = (data.barang.pagu || 0) + (data.modal.pagu || 0);
+    const realTotal = (data.barang.realisasi || 0) + (data.modal.realisasi || 0);
+    return { alur, totalPjd, rpdKum, realKum, menungguLpt, spmBelumSp2d,
+        persenTotal: paguTotal ? realTotal / paguTotal : 0, deviasi: rpdBerjalanData ? (rpdBerjalanData.fixedRows[2] || {}).jumlah : null,
+        adaRpd: rpdKum[11] > 0 };
+}
+
+function renderSapaPerluTindakan(extra) {
+    const jam = new Date().getHours();
+    const sapa = jam < 11 ? 'Selamat pagi' : jam < 15 ? 'Selamat siang' : jam < 18 ? 'Selamat sore' : 'Selamat malam';
+    const nama = (localStorage.getItem('nama') || '').trim().split(/\s+/)[0] || '';
+    const tgl = new Date().toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+    const jml = (extra.menungguLpt ? 1 : 0) + (extra.spmBelumSp2d ? 1 : 0);
+    const ringkas = (extra.persenTotal ? `Realisasi belanja barang dan modal tahun ini ${(extra.persenTotal * 100).toFixed(0)}% dari pagu. ` : '')
+        + (jml ? `Ada ${jml} hal yang menunggu.` : 'Tidak ada yang tertunda saat ini.');
+    const kotak = (id, warna, bg, bd, angka, judul, ket) => `<button type="button" id="${id}" class="text-left rounded-2xl p-3.5 flex flex-col gap-1" style="background:${bg};border:1px solid ${bd};">
+            <span class="text-[24px] font-bold leading-none" style="color:${warna};">${angka}</span>
+            <span class="text-[12.5px] font-semibold" style="color:var(--label);">${judul}</span>
+            <span class="text-[11px]" style="color:var(--label-secondary);">${ket}</span></button>`;
+    const dev = extra.deviasi;
+    return `<div id="dash-sapa" class="flex flex-col lg:flex-row gap-4">
+        <div class="rounded-3xl p-6 text-white flex flex-col justify-center gap-1.5 lg:flex-1" style="background: radial-gradient(circle at 12% 0%, #ff8aa8 0%, rgba(255,138,168,0) 45%), linear-gradient(135deg, #6a4cff 0%, #4d86e8 70%, #3aa0d6 100%);">
+            <div class="text-[12.5px]" style="color:#f1eeff;">${escapeHtml(tgl)}</div>
+            <div class="text-[26px] font-bold leading-tight">${sapa}${nama ? ', ' + escapeHtml(nama) : ''}.</div>
+            <div class="text-[13px] leading-relaxed" style="color:#f4f2ff;max-width:440px;">${escapeHtml(ringkas)}</div>
+        </div>
+        <div class="ios-panel p-4 lg:flex-[1.4] flex flex-col gap-3">
+            <div class="text-[14px] font-bold" style="color:var(--label);">Perlu tindakan</div>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                ${kotak('dash-aksi-lpt', '#8a4b00', '#fff6e6', '#f6dcaa', extra.menungguLpt, 'Menunggu LPT', 'Perjalanan sudah terlaksana, LPT belum dibuat')}
+                ${kotak('dash-aksi-spm', '#0a4bb5', '#eaf1ff', '#c5d8fa', extra.spmBelumSp2d, 'SPM belum SP2D', 'Belum ada tanggal SP2D')}
+                ${dev === null || dev === undefined ? '' : kotak('dash-aksi-rpd', dev > 0 ? '#a5222a' : '#14733c', dev > 0 ? '#fdecee' : '#e3f6ea', dev > 0 ? '#f5c3c8' : '#bfe5cc', 'Rp ' + formatAngka(Math.abs(dev)), dev > 0 ? 'RPD bulan ini belum tercapai' : 'Melampaui RPD bulan ini', 'Deviasi RPD berjalan')}
+            </div>
+        </div>
+    </div>`;
+}
+
+function renderAlurPerjadin(extra) {
+    const maks = Math.max(1, ...extra.alur.map(a => a.jumlah));
+    const wr = ['#9db8ee', '#7a9fe6', '#5a86e0', '#3d6fd6', '#0a4bb5'];
+    const baris = extra.alur.map((a, i) => `<div>
+            <div class="flex justify-between text-[12.5px] mb-1"><span class="font-semibold" style="color:var(--label);">${escapeHtml(a.status)}</span><span style="color:var(--label-secondary);">${a.jumlah}</span></div>
+            <div class="h-2.5 rounded-full" style="background:var(--field-bg);"><div class="h-2.5 rounded-full" style="width:${(a.jumlah / maks * 100).toFixed(0)}%;background:${wr[i]};"></div></div></div>`).join('');
+    return `<div class="ios-panel p-5"><h3 class="text-[13px] font-semibold" style="color:var(--label);">Alur Perjalanan Dinas</h3>
+        <div class="text-[11.5px] mt-0.5 mb-3.5" style="color:var(--label-secondary);">Posisi ${extra.totalPjd} pelaksana saat ini, menurut status</div>
+        <div class="space-y-3">${baris}</div></div>`;
+}
+
+function renderGrafikRpdCard() {
+    return `<div class="ios-panel p-5"><h3 class="text-[13px] font-semibold" style="color:var(--label);">Realisasi dibanding RPD</h3>
+        <div class="text-[11.5px] mt-0.5 mb-3.5" style="color:var(--label-secondary);">Kumulatif per bulan; realisasi dihitung dari tanggal SP2D</div>
+        <div style="position:relative;height:260px;"><canvas id="chartRpdRealisasi"></canvas></div></div>`;
+}
+
+function initChartRpd(extra) {
+    const el = document.getElementById('chartRpdRealisasi');
+    if (!el || typeof Chart === 'undefined') return;
+    const labels = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+    new Chart(el, { type: 'line', data: { labels, datasets: [
+        { label: 'Target RPD', data: extra.rpdKum, borderColor: '#8d90a8', borderDash: [6, 5], borderWidth: 2, pointRadius: 0, tension: 0.25 },
+        { label: 'Realisasi', data: extra.realKum, borderColor: '#0a62d6', backgroundColor: 'rgba(10,98,214,0.10)', fill: true, borderWidth: 3, pointRadius: 3, tension: 0.25, spanGaps: false }
+    ] }, options: { responsive: true, maintainAspectRatio: false, interaction: { mode: 'index', intersect: false },
+        plugins: { legend: { position: 'bottom' }, tooltip: { callbacks: { label: c => c.dataset.label + ': Rp ' + Math.round(c.parsed.y || 0).toLocaleString('id-ID') } } },
+        scales: { y: { ticks: { callback: v => v >= 1e9 ? (v / 1e9) + ' M' : v >= 1e6 ? (v / 1e6) + ' jt' : v } } } } });
+}
+
+function bindAksiCepat() {
+    const klik = (id, fn) => { const b = document.getElementById(id); if (b) b.onclick = fn; };
+    klik('dash-aksi-lpt', () => navigate('perjadin'));
+    const gulir = (sel) => () => { const el = document.querySelector(sel); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' }); };
+    klik('dash-aksi-spm', gulir('#dash-spm-card'));
+    klik('dash-aksi-rpd', gulir('#dash-rpd-card'));
+}
+
+function buildDashboardHtml(data, rpdBerjalanData, rekapSpmData, perjadinkuRows, extra) {
     const T = (id) => (typeof window.dashKartuTampil === 'function') ? window.dashKartuTampil(id) : true;
     const kolomLg = { 1: 'lg:grid-cols-1', 2: 'lg:grid-cols-2', 3: 'lg:grid-cols-3', 4: 'lg:grid-cols-4', 5: 'lg:grid-cols-5' };
     const baris = (items, kelas, lgMax) => {
@@ -626,7 +729,12 @@ function buildDashboardHtml(data, rpdBerjalanData, rekapSpmData, perjadinkuRows)
         [T('grafikrp'), `<div class="ios-panel p-5"><h3 class="text-[13px] font-semibold mb-3.5" style="color: var(--label);">Grafik Realisasi Perjalanan Dinas (Rp)</h3><canvas id="chartRp"></canvas></div>`],
         [T('grafikfrek'), `<div class="ios-panel p-5"><h3 class="text-[13px] font-semibold mb-3.5" style="color: var(--label);">Grafik Realisasi Perjalanan Dinas (Frek)</h3><canvas id="chartFrek"></canvas></div>`]
     ], '', 2);
-    const semua = cari + barisAtas + kartuPerjadinku + barisTengah + barisGrafik;
+    const sapa = (T('sapa') && extra) ? renderSapaPerluTindakan(extra) : '';
+    const barisAlurRpd = extra ? baris([
+        [T('grafikrpd') && extra.adaRpd, renderGrafikRpdCard()],
+        [T('alur') && extra.totalPjd > 0, renderAlurPerjadin(extra)]
+    ], '', 2) : '';
+    const semua = sapa + cari + barisAtas + kartuPerjadinku + barisTengah + barisAlurRpd + barisGrafik;
     return `
         <div class="space-y-6">
             ${semua || `<div class="ios-panel p-8 text-center text-sm" style="color: var(--label-secondary);"><i class="fa-solid fa-table-cells-large text-2xl mb-2"></i><div>Semua kartu disembunyikan.</div><div class="mt-1">Aktifkan lewat Pengaturan &rsaquo; Tampilan Dashboard.</div></div>`}
@@ -795,9 +903,9 @@ function renderBelanjaCard(t, d) {
     const warna = Number(p) >= 100 ? 'var(--ios-red)' : (Number(p) >= 90 ? 'var(--ios-amber)' : 'var(--ios-green)');
     return `<div>
         <h3 class="text-[13px] font-semibold mb-2.5" style="color: var(--label);" title="Hijau: aman &middot; Kuning: sudah &ge; 90% &middot; Merah: &ge; 100%">${t}</h3>
-        <div class="text-[26px] font-semibold leading-none mb-3" style="color: ${warna};">${p}%</div>
-        <div class="w-full rounded-full h-1.5 mb-3.5" style="background: var(--field-bg);">
-            <div class="h-1.5 rounded-full" style="width: ${pBar}%; background: ${warna};"></div>
+        <div class="flex items-center gap-3 mb-3.5">
+            <svg role="img" aria-label="${p} persen" width="64" height="64" viewBox="0 0 84 84" class="shrink-0"><circle cx="42" cy="42" r="34" fill="none" stroke="var(--field-bg)" stroke-width="10"/><circle cx="42" cy="42" r="34" fill="none" stroke="${warna}" stroke-width="10" stroke-linecap="round" stroke-dasharray="${(pBar / 100 * 213.6).toFixed(1)} 213.6" transform="rotate(-90 42 42)"/></svg>
+            <div class="text-[26px] font-semibold leading-none" style="color: ${warna};">${p}%</div>
         </div>
         <div class="text-[11px]" style="color: var(--label-secondary);">Realisasi: ${formatAngka(d.realisasi)}</div>
         <div class="mt-1.5 flex items-baseline justify-between gap-2"><span class="text-[11px]" style="color: var(--label-secondary);">Sisa</span><span class="text-[15px] font-bold" style="color: ${Number(d.sisa) < 0 ? 'var(--ios-red)' : 'var(--label)'};">${formatAngka(d.sisa)}</span></div>
