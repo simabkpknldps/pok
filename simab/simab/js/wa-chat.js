@@ -11,6 +11,26 @@
     const jam = t => { const d = new Date(t), h = new Date(); return d.toDateString() === h.toDateString() ? d.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) : d.toLocaleDateString('id-ID', { day: '2-digit', month: 'short' }) + ' ' + d.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }); };
     const sisa = t => { const m = Math.max(0, Math.ceil((new Date(t) - Date.now()) / 60000)); return m + ' menit'; };
     let daftar = [], aktif = null, timer = null, sedangKirim = false;
+    // ---- penanda "belum dibaca" (per browser): pesan masuk yang lebih baru dari saat percakapan itu terakhir dibuka ----
+    const KB = 'waChatBaca';
+    const bacaPeta = () => { try { return JSON.parse(localStorage.getItem(KB) || '{}'); } catch (e) { return {}; } };
+    const simpanPeta = o => { try { localStorage.setItem(KB, JSON.stringify(o)); } catch (e) { } };
+    const dasar = () => { const m = bacaPeta(); if (!m._dasar) { m._dasar = new Date().toISOString(); simpanPeta(m); } return m._dasar; };
+    const tandaiBaca = no => { const m = bacaPeta(); m[no] = new Date().toISOString(); simpanPeta(m); };
+    let masuk = [];   // [{no_wa, waktu}]
+    const belumBaca = no => { const m = bacaPeta(), t = new Date(m[no] || m._dasar || dasar()).getTime(); return masuk.filter(x => x.no_wa === no && new Date(x.waktu).getTime() > t).length; };
+    const totalBelum = () => { const m = bacaPeta(), d = new Date(m._dasar || dasar()).getTime(); return masuk.filter(x => new Date(x.waktu).getTime() > new Date(m[x.no_wa] || d).getTime()).length; };
+    function lencana() {
+        const n = totalBelum(), teks = n > 99 ? '99+' : String(n);
+        const f = document.getElementById('wac-fab');
+        if (f) { let b = f.querySelector('.wac-bd'); if (!n) { b && b.remove(); } else { if (!b) { b = document.createElement('span'); b.className = 'wac-bd'; f.appendChild(b); } b.textContent = teks; } }
+        document.querySelectorAll('[data-wac-bd]').forEach(el => { el.textContent = n ? teks : ''; el.style.display = n ? 'inline-block' : 'none'; });
+    }
+    async function muatMasuk() {
+        if (!boleh()) return;
+        const { data, error } = await sb.rpc('wa_masuk_ringkas');
+        if (!error) { masuk = data || []; lencana(); const el = document.getElementById('wac'); if (el && !el.querySelector('.kiri .kosong')) gambarDaftar(el); }
+    }
 
     function css() {
         if (document.getElementById('wac-css')) return;
@@ -41,6 +61,7 @@
         #wac .b.g2{background:#2563eb;border-color:#2563eb;color:#fff;height:40px}#wac .b:disabled{opacity:.5;cursor:default}
         #wac .pl{display:inline-block;padding:2px 9px;border-radius:9999px;font-size:11.5px;font-weight:600}
         #wac .ok{background:#dcfce7;color:#166534}#wac .am{background:#fef3c7;color:#92400e}
+        #wac .it .bd{display:inline-block;min-width:18px;padding:0 5px;border-radius:9999px;background:#dc2626;color:#fff;font-size:11px;font-weight:700;text-align:center;line-height:18px}
         #wac .kosong{margin:auto;color:#6e6e73;text-align:center;padding:20px}
         #wac [data-kembali]{display:none}
         @media(max-width:640px){#wac [data-kembali]{display:inline-block}#wac .kiri{width:100%}#wac .bd.dlm .kiri{display:none}#wac .bd:not(.dlm) .kanan{display:none}}`;
@@ -56,7 +77,7 @@
     function gambarDaftar(el) {
         const k = el.querySelector('.kiri');
         if (!daftar.length) { k.innerHTML = '<div class="kosong">Belum ada percakapan tercatat.<br><small>Hanya pesan pribadi dari pegawai yang nomornya terdaftar.</small></div>'; return; }
-        k.innerHTML = daftar.map(d => `<div class="it ${d.no_wa === aktif ? 'on' : ''}" data-no="${esc(d.no_wa)}"><div class="n"><span>${esc(d.nama || 'Tidak dikenal')}</span><span class="t">${esc(jam(d.terakhir))}</span></div><div class="p">${d.diam_sampai ? '🔕 ' : ''}${d.arah_terakhir === 'bot' ? 'Bot: ' : d.arah_terakhir === 'superadmin' ? 'Anda: ' : ''}${esc(d.pesan_terakhir)}</div><div class="t">${esc(telp(d.no_wa))}</div></div>`).join('');
+        k.innerHTML = daftar.map(d => `<div class="it ${d.no_wa === aktif ? 'on' : ''}" data-no="${esc(d.no_wa)}"><div class="n"><span>${esc(d.nama || 'Tidak dikenal')}</span><span class="t">${belumBaca(d.no_wa) ? `<span class="bd">${belumBaca(d.no_wa)}</span> ` : ''}${esc(jam(d.terakhir))}</span></div><div class="p">${d.diam_sampai ? '🔕 ' : ''}${d.arah_terakhir === 'bot' ? 'Bot: ' : d.arah_terakhir === 'superadmin' ? 'Anda: ' : ''}${esc(d.pesan_terakhir)}</div><div class="t">${esc(telp(d.no_wa))}</div></div>`).join('');
     }
     async function muatPesan(el, turunkan) {
         if (!aktif) return;
@@ -76,10 +97,10 @@
         el.querySelector('.ft').style.display = d ? '' : 'none';
     }
     async function pilih(el, no) {
-        aktif = no; el.querySelector('.bd').classList.add('dlm');
+        aktif = no; tandaiBaca(no); lencana(); el.querySelector('.bd').classList.add('dlm');
         gambarDaftar(el); kepala(el); await muatPesan(el, true);
     }
-    async function segarkan(el) { await muatDaftar(el); if (aktif) { kepala(el); await muatPesan(el, false); } }
+    async function segarkan(el) { await muatMasuk(); if (aktif) tandaiBaca(aktif); lencana(); await muatDaftar(el); if (aktif) { kepala(el); await muatPesan(el, false); } }
 
     async function kirim(el) {
         if (sedangKirim || !aktif) return;
@@ -126,7 +147,7 @@
         await muatDaftar(el);
         timer = setInterval(() => { if (!document.getElementById('wac')) return clearInterval(timer); if (!sedangKirim && document.activeElement !== ta) segarkan(el); }, 8000);
     }
-    window.waChatBuka = buka;
+    window.waChatBuka = buka; window.waChatLencana = () => { dasar(); muatMasuk(); };
 
     // Tombol melayang (superadmin saja): di atas tombol Jarwo; saat panel Jarwo terbuka, bergeser ke kiri tombol Jarwo.
     function fab() {
@@ -134,12 +155,14 @@
         const st = document.createElement('style');
         st.textContent = `#wac-fab{position:fixed;right:16px;bottom:84px;z-index:8999;width:56px;height:56px;border-radius:50%;border:0;background:#16a34a;color:#fff;font-size:28px;box-shadow:0 6px 18px rgba(0,0,0,.25);cursor:pointer;display:flex;align-items:center;justify-content:center;transition:right .2s,bottom .2s}
         #wac-fab:hover{filter:brightness(1.08)}
+        #wac-fab .wac-bd{position:absolute;top:-4px;right:-4px;min-width:22px;height:22px;padding:0 6px;border-radius:9999px;background:#dc2626;color:#fff;font-size:12px;font-weight:700;line-height:22px;text-align:center;box-shadow:0 0 0 2px #fff;font-family:system-ui,sans-serif}
         body:has(#jw-panel.open) #wac-fab{right:84px;bottom:16px}`;
         document.head.appendChild(st);
         const b = document.createElement('button');
         b.id = 'wac-fab'; b.title = 'Percakapan bot WhatsApp (superadmin)'; b.innerHTML = '<i class="fa-brands fa-whatsapp"></i>';
         b.onclick = buka;
         document.body.appendChild(b);
+        muatMasuk(); setInterval(() => { if (document.visibilityState === 'visible') muatMasuk(); }, 30000);
     }
     const mulai = () => { fab(); setTimeout(fab, 1500); setTimeout(fab, 5000); };   // jaga-jaga flag superadmin terpasang setelah login
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mulai); else mulai();
