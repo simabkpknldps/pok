@@ -11,7 +11,7 @@ const pgKantor = () => (window.getKantorAktif && window.getKantorAktif()) || loc
 async function initPengingatPage() {
     const t = document.getElementById('page-title'); if (t) t.innerText = 'Pengingat LPT';
     if (!pgBoleh()) { document.getElementById('pg-root').innerHTML = '<div class="text-center mt-10" style="color:var(--label-secondary)">Halaman ini hanya untuk admin dan superadmin.</div>'; return; }
-    if (localStorage.getItem('superadmin') === '1' || localStorage.getItem('superadminMode') === '1') { const c = document.getElementById('pg-balasan-card'); if (c) c.style.display = ''; }
+    if (localStorage.getItem('superadmin') === '1' || localStorage.getItem('superadminMode') === '1') { const c = document.getElementById('pg-balasan-card'); if (c) c.style.display = ''; if (window.waChatLencana) window.waChatLencana(); }
     await pgMuatAtur();
     await pgMuat();
 }

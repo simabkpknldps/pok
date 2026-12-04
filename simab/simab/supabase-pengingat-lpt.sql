@@ -392,3 +392,16 @@ begin
   return v_sampai;
 end $$;
 grant execute on function public.wa_bot_atur(text, boolean) to authenticated;
+
+-- Pesan masuk 14 hari terakhir (untuk angka notifikasi "belum dibaca" di tombol WhatsApp superadmin)
+create or replace function public.wa_masuk_ringkas()
+returns table (no_wa text, waktu timestamptz)
+language plpgsql security definer set search_path = public as $$
+begin
+  if not public.fn_is_superadmin() then raise exception 'Hanya superadmin'; end if;
+  return query
+    select public.fn_pl_nomor(i.no_wa), i.waktu from public.wa_inbox i
+    where i.arah = 'masuk' and i.waktu > now() - interval '14 days'
+    order by i.waktu desc limit 1000;
+end $$;
+grant execute on function public.wa_masuk_ringkas() to authenticated;
