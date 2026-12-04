@@ -98,7 +98,7 @@ async function navigate(page) {
 
     
     try {
-        const res = await fetch(`pages/${page}.html`);
+        const res = await fetch(`pages/${page}.html`, { cache: 'no-cache' });   // selalu cek versi terbaru (hindari tampilan lama dari cache)
         if (!res.ok) throw new Error('Halaman tidak ditemukan: ' + page);
         container.innerHTML = await res.text();
     } catch (e) {

@@ -132,9 +132,9 @@
     function fab() {
         if (!boleh() || document.getElementById('wac-fab')) return;
         const st = document.createElement('style');
-        st.textContent = `#wac-fab{position:fixed;right:24px;bottom:84px;z-index:8999;width:48px;height:48px;border-radius:50%;border:0;background:#16a34a;color:#fff;font-size:24px;box-shadow:0 6px 18px rgba(0,0,0,.25);cursor:pointer;display:flex;align-items:center;justify-content:center;transition:right .2s,bottom .2s}
+        st.textContent = `#wac-fab{position:fixed;right:16px;bottom:84px;z-index:8999;width:56px;height:56px;border-radius:50%;border:0;background:#16a34a;color:#fff;font-size:28px;box-shadow:0 6px 18px rgba(0,0,0,.25);cursor:pointer;display:flex;align-items:center;justify-content:center;transition:right .2s,bottom .2s}
         #wac-fab:hover{filter:brightness(1.08)}
-        body:has(#jw-panel.open) #wac-fab{right:84px;bottom:20px}`;
+        body:has(#jw-panel.open) #wac-fab{right:84px;bottom:16px}`;
         document.head.appendChild(st);
         const b = document.createElement('button');
         b.id = 'wac-fab'; b.title = 'Percakapan bot WhatsApp (superadmin)'; b.innerHTML = '<i class="fa-brands fa-whatsapp"></i>';
