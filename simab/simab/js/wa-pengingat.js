@@ -12,9 +12,9 @@
     const SUDAH = ['LPT', 'Terbayar', 'Selesai'];
 
     const JENIS = {
-        lpt: { nama: 'LPT belum dilengkapi', isi: 'Yth. {nama},\n\nSiMAB mengingatkan, perjalanan dinas berikut belum tercatat LPT-nya:\n\n{daftar}\nMohon segera dilengkapi di e-Perjadin masing-masing, dan ingatkan rekan setim Anda untuk mengirim di e-Perjadin.\n\n_Pesan dari SiMAB._' },
-        dokumen: { nama: 'Dokumen pendukung kurang', isi: 'Yth. {nama},\n\nSiMAB mengingatkan, dokumen pendukung perjalanan dinas berikut masih kurang:\n\n{daftar}\nMohon dilengkapi (mis. tiket, boarding pass, bukti penginapan) dan diunggah di e-Perjadin.\n\n_Pesan dari SiMAB._' },
-        bebas: { nama: 'Pesan bebas', isi: 'Yth. {nama},\n\n{daftar}\n' }
+        lpt: { nama: 'LPT belum dilengkapi', isi: 'Yth. {nama},\n\nSiMAB mengingatkan, perjalanan dinas berikut belum tercatat LPT-nya:\n\n{daftar}\nMohon segera dilengkapi di e-Perjadin masing-masing, dan ingatkan rekan setim Anda untuk mengirim di e-Perjadin.\n\n_🤖 Pesan otomatis dari Bot SiMAB._' },
+        dokumen: { nama: 'Dokumen pendukung kurang', isi: 'Yth. {nama},\n\nSiMAB mengingatkan, dokumen pendukung perjalanan dinas berikut masih kurang:\n\n{daftar}\nMohon dilengkapi (mis. tiket, boarding pass, bukti penginapan) dan diunggah di e-Perjadin.\n\n_🤖 Pesan otomatis dari Bot SiMAB._' },
+        bebas: { nama: 'Pesan bebas', isi: 'Yth. {nama},\n\n{daftar}\n_🤖 Pesan otomatis dari Bot SiMAB._' }
     };
 
     function css() {

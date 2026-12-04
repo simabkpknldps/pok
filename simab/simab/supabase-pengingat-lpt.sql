@@ -90,7 +90,7 @@ begin
     end loop;
     if r.jumlah > 6 then baris := baris || '...dan ' || (r.jumlah - 6) || ' lainnya' || E'\n'; end if;
     pesan := 'Yth. ' || r.nama || E',\n\nSiMAB mengingatkan: ' || r.jumlah || ' perjalanan dinas Anda sudah selesai lebih dari ' || cfg.batas_hari || E' hari, tetapi LPT-nya belum tercatat.\n\n' || baris
-          || E'\nMohon segera dilengkapi di e-Perjadin masing-masing, dan ingatkan rekan setim Anda untuk mengirim di e-Perjadin.\n\n_Pesan otomatis dari SiMAB (akan berhenti sendiri setelah LPT tercatat)._';
+          || E'\nMohon segera dilengkapi di e-Perjadin masing-masing, dan ingatkan rekan setim Anda untuk mengirim di e-Perjadin.\n\n_🤖 Pesan otomatis dari Bot SiMAB (akan berhenti sendiri setelah LPT tercatat)._';
     insert into public.wa_outbox (no_wa, pesan) values (no, pesan);
     insert into public.pengingat_lpt_log (kantor_id, nip, jumlah_kegiatan, sumber, dikirim_oleh) values (p_kantor, r.nip, r.jumlah, p_sumber, p_oleh);
     n_ok := n_ok + 1;
@@ -272,6 +272,7 @@ begin
     end loop;
     if v_daftar = '' then n_gagal := n_gagal + 1; masalah := masalah || (v_nama || ': ST tidak ditemukan'); continue; end if;
     v_pesan := replace(replace(p_pesan, '{nama}', v_nama), '{daftar}', v_daftar);
+    if v_pesan !~* 'bot simab' then v_pesan := rtrim(v_pesan) || E'\n\n_🤖 Pesan otomatis dari Bot SiMAB._'; end if;
     insert into public.wa_outbox (no_wa, pesan) values (v_no, v_pesan);
     insert into public.pengingat_lpt_log (kantor_id, nip, jumlah_kegiatan, sumber, dikirim_oleh, st, jenis)
       values (p_kantor, v_nip, cardinality(v_st), 'popup', split_part(coalesce(auth.jwt() ->> 'email', ''), '@', 1), array_to_string(v_st, ', '), left(coalesce(p_jenis, ''), 20));
