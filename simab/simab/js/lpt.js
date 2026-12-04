@@ -927,6 +927,45 @@
     window.muatJsPdf = muatJsPdf;
     window.stUploadFile = stUploadFile;
     window.stSimpanLink = stSimpanLink;
+    // Popup 2 tab: Surat Tugas | LPT (dokumen dari Drive, ditampilkan lewat preview Drive).
+    function stLptBuka(o) {
+        o = o || {};
+        const st = o.st || '', lpt = o.lpt || '';
+        const idDrive = (l) => { const m = String(l || '').match(/\/d\/([a-zA-Z0-9_-]+)/); return m ? m[1] : ''; };
+        const esc = (t) => String(t == null ? '' : t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+        const ov = document.createElement('div');
+        ov.className = 'fixed inset-0 bg-black/40 flex items-center justify-center z-[9999] p-4';
+        ov.innerHTML = '<div class="bg-white rounded-2xl shadow-xl w-full max-w-5xl p-5 flex flex-col gap-3 max-h-[92vh]">' +
+            '<div class="flex items-center justify-between gap-3"><h3 class="text-base font-semibold text-sky-700 truncate"><i class="fa-solid fa-file-pdf mr-2"></i>' + esc(o.judul || 'Dokumen') + '</h3>' +
+            '<button type="button" id="slX" class="text-slate-400 hover:text-slate-600 text-lg"><i class="fa-solid fa-xmark"></i></button></div>' +
+            '<div class="flex gap-1 border-b border-slate-200"><button type="button" data-t="st" class="sl-tab px-4 py-2 text-sm font-semibold">No ST</button><button type="button" data-t="lpt" class="sl-tab px-4 py-2 text-sm font-semibold">LPT</button></div>' +
+            '<div id="slBody" class="h-[72vh] bg-slate-50 rounded-lg border border-slate-200 flex items-center justify-center overflow-hidden"></div>' +
+            '<div id="slInfo" class="text-xs text-slate-500 text-right"></div></div>';
+        document.body.appendChild(ov);
+        const body = ov.querySelector('#slBody'), info = ov.querySelector('#slInfo');
+        const tutup = () => ov.remove();
+        ov.querySelector('#slX').onclick = tutup;
+        ov.addEventListener('click', (e) => { if (e.target === ov) tutup(); });
+        function tampil(t) {
+            const link = t === 'st' ? st : lpt, id = idDrive(link);
+            ov.querySelectorAll('.sl-tab').forEach(b => {
+                const aktif = b.dataset.t === t;
+                b.style.borderBottom = aktif ? '2px solid #0369a1' : '2px solid transparent';
+                b.style.color = aktif ? '#0369a1' : '#64748b';
+            });
+            info.innerHTML = link ? '<a href="' + esc(link) + '" target="_blank" rel="noopener" class="text-sky-600 hover:underline"><i class="fa-solid fa-up-right-from-square mr-1"></i>Buka di tab baru</a>' : '';
+            if (!link) {
+                body.innerHTML = '<div class="text-slate-400 text-sm text-center px-6">' + (t === 'st' ? 'Dokumen Surat Tugas belum ada.' : 'Dokumen LPT belum ada.<br><span class="text-xs">LPT masuk otomatis lewat ekstensi e-Perjadin saat laporan tersedia, atau lewat tombol Kirim LPT di sana.</span>') + '</div>';
+            } else if (id) {
+                body.innerHTML = '<iframe class="w-full h-full" title="' + (t === 'st' ? 'Surat Tugas' : 'LPT') + '" src="https://drive.google.com/file/d/' + id + '/preview"></iframe>';
+            } else {
+                body.innerHTML = '<div class="text-slate-500 text-sm text-center px-6">Tautan ini bukan file Drive. Gunakan "Buka di tab baru".</div>';
+            }
+        }
+        ov.querySelectorAll('.sl-tab').forEach(b => { b.onclick = () => tampil(b.dataset.t); });
+        tampil(st || !lpt ? 'st' : 'lpt');
+    }
+    window.stLptBuka = stLptBuka;
     window.stBuka = stBuka;
     window.lptBukaEditor = bukaEditorLpt;
     window.lptIsPerjadin = isPerjadin;

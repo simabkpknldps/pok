@@ -127,7 +127,7 @@ function bindKegiatanEvents() {
         const bolehAksiTerbatas = isPrivileged || statusKegiatan === 'Rekam Data';
         const pesanTolak = 'Kegiatan ini sudah diproses lebih lanjut (status bukan Rekam Data) — hubungi admin kalau perlu perubahan.';
 
-        if (btn.classList.contains('kg-st-link')) { if (window.stBuka) window.stBuka(btn.dataset.link, 'Surat Tugas — ' + tr.cells[1].textContent.trim()); return; }
+        if (btn.classList.contains('kg-st-link')) { if (window.stLptBuka) window.stLptBuka({ st: btn.dataset.link, lpt: btn.dataset.lpt, judul: tr.cells[1].textContent.trim() }); else if (window.stBuka) window.stBuka(btn.dataset.link, 'Surat Tugas — ' + tr.cells[1].textContent.trim()); return; }
         if (btn.classList.contains('kg-btn-konsep')) { if (window.lptBukaEditor) window.lptBukaEditor(tr.dataset.id); return; }
         if (btn.classList.contains('kg-pelaksana-link')) { kgShowPegawaiDetilPopup(btn.dataset.nama); return; }
         else if (btn.classList.contains('kg-jumlah-link')) { kgCopyAngka(btn.dataset.jumlah); return; }
@@ -317,7 +317,7 @@ function kgRenderTable(rows) {
 
         tr.innerHTML = `
             <td class="p-2.5 align-top">${r.B ?? ''}${kgSdBadge(r.B)}</td>
-            <td class="p-2.5 align-top">${r.S ? `<button type="button" class="kg-st-link text-left text-sky-700 hover:underline" data-link="${String(r.S).replace(/"/g, '&quot;')}" title="Lihat PDF Surat Tugas">${r.C ?? ''}</button>` : (r.C ?? '')}${r.SAKTI === 'sudah' ? ' <span class="kg-sakti-badge" title="Data ini sudah tercatat di SAKTI"></span>' : ''}${r.JB ? ` <span class="kg-jb-badge kg-jb-${r.JB.toLowerCase()}" title="Jenis bayar: ${r.JB}">${r.JB}</span>` : ''}</td>
+            <td class="p-2.5 align-top">${(r.S || r.L) ? `<button type="button" class="kg-st-link text-left text-sky-700 hover:underline" data-link="${String(r.S || '').replace(/"/g, '&quot;')}" data-lpt="${String(r.L || '').replace(/"/g, '&quot;')}" title="Lihat dokumen ST dan LPT">${r.C ?? ''}</button>` : (r.C ?? '')}${r.SAKTI === 'sudah' ? ' <span class="kg-sakti-badge" title="Data ini sudah tercatat di SAKTI"></span>' : ''}${r.JB ? ` <span class="kg-jb-badge kg-jb-${r.JB.toLowerCase()}" title="Jenis bayar: ${r.JB}">${r.JB}</span>` : ''}</td>
             <td class="p-2.5 align-top">${r.D ? `<button type="button" class="kg-pelaksana-link text-left" data-nama="${String(r.D).replace(/"/g, '&quot;')}" data-ini="${kgInisial(r.D)}">${r.D}</button>` : ''}</td>
             <td class="p-2.5 align-top">${r.E ?? ''}</td>
             <td class="p-2.5 align-top whitespace-nowrap">${formatDate(r.F)}</td>
@@ -432,7 +432,7 @@ async function kgLoadData(forceRefresh) {
             I: d.tgl_lpt || '', J: d.tgl_bayar || '',
             M: Number(d.jumlah) || 0, N: d.user || '', O: d.tgl_rekam || '',
             P: d.status || '', Q: d.tgl_sp2d || '', R: d.nomor_spm || '',
-            T: d.dokumen_link || '', U: d.spby_link || '', S: d.st_link || '', SAKTI: d.sakti_status || '', JB: KG_JENIS_BAYAR.includes(d.jenis_bayar) ? d.jenis_bayar : '',
+            T: d.dokumen_link || '', U: d.spby_link || '', S: d.st_link || '', L: d.lpt_link || '', SAKTI: d.sakti_status || '', JB: KG_JENIS_BAYAR.includes(d.jenis_bayar) ? d.jenis_bayar : '',
             KANTOR: d.kantor_id || '', TAHUN: d.tahun || null, PERBANTUAN: d.perbantuan === true
         }));
 

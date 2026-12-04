@@ -163,6 +163,17 @@
             }
             return xs.apply(this, arguments);
         };
+
+        // ---- <iframe>/<embed>/<object> berisi PDF (pop up laporan) ----
+        const periksaNode = (n) => {
+            try {
+                if (!siaga || !n || n.nodeType !== 1) return;
+                const el = /^(IFRAME|EMBED|OBJECT)$/.test(n.tagName) ? [n] : [...n.querySelectorAll('iframe,embed,object')];
+                el.forEach(x => { const u = x.src || x.data || ''; if (u && !/^about:/i.test(u)) tanganiUrl(u, 'frame'); });
+            } catch (e) { /* abaikan */ }
+        };
+        new MutationObserver((ms) => { if (!siaga) return; ms.forEach(m => { m.addedNodes.forEach(periksaNode); if (m.type === 'attributes') periksaNode(m.target); }); })
+            .observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['src', 'data'] });
     } catch (e) { /* hook gagal dipasang: kirim.js akan jatuh ke pilihan manual */ }
 
     // ---- Perintah dari kirim.js (content script) ----

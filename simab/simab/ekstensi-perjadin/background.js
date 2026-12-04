@@ -122,6 +122,7 @@ let _kegiatanCache = null;
 let _kegiatanCacheAt = 0;
 let _kegiatanCacheKey = null;
 const CACHE_TTL_MS = 3 * 60 * 1000;
+let _adaKolomLpt = true;   // false bila supabase-lpt-dokumen.sql belum dijalankan
 
 async function getAllKegiatanRows(forceRefresh) {
     const { kantorId, tahun } = await getKantorTahunAktif();
@@ -138,7 +139,7 @@ async function getAllKegiatanRows(forceRefresh) {
     let from = 0;
     while (true) {
         const res = await fetch(
-            `${SUPABASE_URL}/rest/v1/kegiatan?select=id,uraian,status` +
+            `${SUPABASE_URL}/rest/v1/kegiatan?select=id,uraian,status${_adaKolomLpt ? ',lpt_link' : ''}` +
             `&kantor_id=eq.${encodeURIComponent(kantorId)}&tahun=eq.${encodeURIComponent(tahun)}` +
             `&order=id&offset=${from}&limit=${PAGE_SIZE}`,
             { headers: { apikey: SUPABASE_ANON_KEY, Authorization: `Bearer ${accessToken}` } }
@@ -148,6 +149,7 @@ async function getAllKegiatanRows(forceRefresh) {
         }
         if (!res.ok) {
             const errText = await res.text();
+            if (_adaKolomLpt && /lpt_link/i.test(errText)) { _adaKolomLpt = false; all = []; from = 0; continue; }   // kolom belum dibuat: jalan tanpa fitur LPT
             throw new Error(`Gagal ambil data (${res.status}): ${errText}`);
         }
         const rows = await res.json();
@@ -218,7 +220,7 @@ async function checkAndUpdateLpt(items, forceRefresh) {
             }
         }
 
-        result[item.stCode] = { found, lptUpdated };
+        result[item.stCode] = { found, lptUpdated, adaLptLink: matches.some(m => !!m.lpt_link), kolomLpt: _adaKolomLpt };
     }
 
     // Cache sudah berubah krn ada update -> paksa refresh di panggilan berikutnya
@@ -617,6 +619,30 @@ async function simpanSuratTugas(d) {
     return hasil;
 }
 
+// Simpan dokumen LPT: PDF -> Google Drive, tautan masuk kolom lpt_link semua pelaksana dengan nomor ST yang sama.
+async function simpanLpt(stCode, base64, namaBerkas) {
+    if (!_adaKolomLpt) throw new Error('Kolom lpt_link belum ada. Jalankan supabase-lpt-dokumen.sql di Supabase dulu.');
+    const kode = String(stCode || '').toLowerCase();
+    if (!kode || !base64) throw new Error('Data LPT tidak lengkap.');
+    const rows = (await getAllKegiatanRows(true)).filter(r => String(r.uraian || '').toLowerCase().includes(kode));
+    if (!rows.length) throw new Error('Kegiatan dengan nomor ST itu tidak ditemukan di SiMAB.');
+    const r = await fetch(ST_GAS_URL, {
+        method: 'POST',
+        body: JSON.stringify({ action: 'uploadLptKegiatan', id: rows[0].id, fileData: base64, fileName: namaBerkas || 'lpt.pdf', nomorST: nomorStBersih(stCode) }),
+        signal: AbortSignal.timeout(90000)
+    });
+    if (!r.ok) throw new Error('Server Drive error ' + r.status);
+    const j = await r.json();
+    if (!j || j.status !== 'success' || !j.link) {
+        throw new Error(((j && j.message) || 'Unggah LPT ke Drive gagal.') + (/Action tidak ditemukan/i.test((j && j.message) || '') ? ' (Apps Script belum diperbarui dengan aksi uploadLptKegiatan.)' : ''));
+    }
+    await apiFetch(`kegiatan?id=in.(${rows.map(x => encodeURIComponent(x.id)).join(',')})`, {
+        method: 'PATCH', headers: { Prefer: 'return=minimal' }, body: JSON.stringify({ lpt_link: j.link })
+    });
+    invalidateKegiatanCaches();
+    return { link: j.link, jumlah: rows.length };
+}
+
 // ---- Jembatan pesan dari content script / popup ----
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     (async () => {
@@ -661,6 +687,9 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
                 sendResponse({ ok: true, result: await denganJagaHidup(() => unduhPdfDariUrl(msg.url)) });
             } else if (msg.type === 'JARWO_EXTRACT') {
                 sendResponse({ ok: true, draft: await denganJagaHidup(() => jarwoBacaPdf(msg.base64, msg.hint)) });
+            } else if (msg.type === 'SIMPAN_LPT') {
+                const h = await denganJagaHidup(() => simpanLpt(msg.stCode, msg.base64, msg.fileName));
+                sendResponse({ ok: true, link: h.link, jumlah: h.jumlah });
             } else if (msg.type === 'SIMPAN_ST') {
                 sendResponse(await denganJagaHidup(() => simpanSuratTugas(msg.data)));
             } else {
