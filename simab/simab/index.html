@@ -150,8 +150,12 @@
                     </div>
                     <div class="flex gap-3.5 items-start">
                         <span class="shrink-0 w-9 h-9 rounded-[10px] flex items-center justify-center" style="background:rgba(255,255,255,0.16);"><i class="fa-solid fa-robot"></i></span>
-                        <div><div class="font-semibold text-[14px]">Jarwo AI</div><div style="color:#ddd9ff;">Asisten AI SiMAB.</div></div>
+                        <div><div class="font-semibold text-[14px]">Jarwo AI</div><div style="color:#ddd9ff;">Asisten AI SiMAB. <button type="button" id="cobaJarwo" class="font-semibold underline text-white">Coba Jarwo?</button></div></div>
                     </div>
+                    <button type="button" id="btnInfoPb" class="flex gap-3.5 items-start text-left w-full" aria-label="Buka Info Perbendaharaan">
+                        <span class="shrink-0 w-9 h-9 rounded-[10px] flex items-center justify-center" style="background:rgba(255,255,255,0.16);"><i class="fa-solid fa-landmark"></i></span>
+                        <span><span class="block font-semibold text-[14px]">Info Perbendaharaan</span><span class="block" style="color:#ddd9ff;">Jadwal dan kabar terbaru. <span class="underline">Lihat</span></span></span>
+                    </button>
                 </div>
                 <div class="mt-auto flex flex-wrap items-center gap-2 text-[12px]">
                     <span id="chipSistem" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full font-semibold" style="background:rgba(255,255,255,0.14);color:#ebe9ff;"><span id="chipSistemTitik" class="w-[7px] h-[7px] rounded-full" style="background:#a0a0b0;"></span><span id="chipSistemTeks">Memeriksa sistem…</span></span>
@@ -171,7 +175,6 @@
                 </div>
                 <div class="hidden lg:block mb-6">
                     <h1 class="text-[1.7rem] font-bold" style="color: var(--label);">Masuk</h1>
-                    <p class="text-[13.5px] mt-1" style="color:#55555f;">Pakai NIP dan password SiMAB.</p>
                 </div>
 
                 <p id="sessionNotice" class="hidden text-[13px] mb-5 px-3.5 py-2.5 rounded-xl text-center" style="background: rgba(0,113,227,0.1); color: var(--ios-blue);"></p>
@@ -330,6 +333,7 @@
 
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
     <script src="js/supabase-config.js"></script>
+    <script src="js/login-popup.js?v=1"></script>
     <script src="js/pimpinan.js"></script>
     <script src="js/keamanan.js?v=6"></script>
 
