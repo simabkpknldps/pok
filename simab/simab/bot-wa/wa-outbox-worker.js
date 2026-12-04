@@ -9,8 +9,9 @@
  *   SIMAB_SERVICE_KEY=<service_role key proyek SiMAB>   (RAHASIA, jangan dibagikan)
  *
  * Pemasangan (setelah koneksi Baileys siap, sock = hasil makeWASocket):
- *   const { mulaiOutboxSimab } = require('./wa-outbox-worker');
+ *   const { mulaiOutboxSimab, catatBalasanSimab } = require('./wa-outbox-worker');
  *   mulaiOutboxSimab(sock);
+ *   catatBalasanSimab(sock);   // opsional: pantau balasan pegawai (dibaca superadmin)
  * Bila `sock` diganti saat sambung ulang, panggil mulaiOutboxSimab(sockBaru) lagi (pekerja lama berhenti otomatis).
  */
 const URL_ = process.env.SIMAB_SUPABASE_URL;
@@ -64,4 +65,40 @@ function mulaiOutboxSimab(sock) {
     console.log('[outbox-simab] pengirim antrean WA SiMAB aktif');
 }
 
-module.exports = { mulaiOutboxSimab };
+// ---- Pemantau balasan: catat pesan pribadi masuk dari pegawai yang nomornya terdaftar di SiMAB ----
+// Pasang setelah sock siap: catatBalasanSimab(sock). Hanya dibaca superadmin di halaman Pengingat LPT.
+let nomorDikenal = new Set(), nomorMuat = 0, pendengarAktif = 0;
+const norm = n => { let s = String(n || '').replace(/\D/g, ''); if (s.startsWith('0')) s = '62' + s.slice(1); return s; };
+async function muatNomor() {
+    if (Date.now() - nomorMuat < 300000) return;
+    const d = await rest('pegawai_kontak?select=no_wa&limit=5000');
+    nomorDikenal = new Set(d.map(x => norm(x.no_wa))); nomorMuat = Date.now();
+}
+function teksPesan(m) {
+    const x = m.message || {};
+    return x.conversation || (x.extendedTextMessage && x.extendedTextMessage.text) || (x.imageMessage && ('[gambar] ' + (x.imageMessage.caption || ''))) ||
+        (x.documentMessage && '[dokumen]') || (x.audioMessage && '[pesan suara]') || (x.stickerMessage && '[stiker]') || (x.videoMessage && '[video]') || null;
+}
+function catatBalasanSimab(sock) {
+    if (!URL_ || !KEY) return;
+    const saya = ++pendengarAktif;
+    sock.ev.on('messages.upsert', async ({ messages, type }) => {
+        if (saya !== pendengarAktif || type !== 'notify') return;
+        for (const m of messages || []) {
+            try {
+                const k = m.key || {};
+                if (k.fromMe || !k.remoteJid || !/@(s\.whatsapp\.net|lid)$/.test(k.remoteJid)) continue;   // lewati grup/status
+                const jid = /@lid$/.test(k.remoteJid) ? (k.remoteJidAlt || k.senderPn || '') : k.remoteJid;
+                const no = norm(String(jid).split('@')[0].split(':')[0]);
+                if (!no) continue;
+                await muatNomor();
+                if (!nomorDikenal.has(no)) continue;             // hanya nomor pegawai terdaftar
+                const t = teksPesan(m); if (!t) continue;
+                await rest('wa_inbox', { method: 'POST', body: JSON.stringify({ no_wa: no, pesan: String(t).slice(0, 2000) }) });
+            } catch (e) { console.warn('[inbox-simab]', e.message); }
+        }
+    });
+    console.log('[inbox-simab] pemantau balasan WA SiMAB aktif');
+}
+
+module.exports = { mulaiOutboxSimab, catatBalasanSimab };
