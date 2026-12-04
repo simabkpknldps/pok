@@ -250,6 +250,48 @@
         langkah1();
     };
 
+    // ===== Masuk dengan kode WhatsApp (halaman login) =====
+    // onToken(nip, token_hash) dipanggil setelah kode benar; lempar galat bila gagal.
+    window.akunLoginWa = function (nipAwal, onToken, petaGalat) {
+        const { ov, box } = overlay();
+        ov.addEventListener('click', e => { if (e.target === ov) ov.remove(); });
+        let nip = '';
+        const langkah1 = () => {
+            box.innerHTML = `<h3>Masuk dengan kode WhatsApp</h3>
+                <p class="s">Masukkan NIP. Kode 6 angka dikirim ke nomor WhatsApp yang sudah Anda verifikasi di SiMAB.</p>
+                <label for="ak-nip">NIP</label>
+                <input id="ak-nip" inputmode="numeric" autocomplete="username" value="${esc(nipAwal || '')}">
+                <button class="b" id="ak-lk">Kirim kode</button>
+                <button class="b2" id="ak-batal">Batal</button>`;
+            box.querySelector('#ak-batal').onclick = () => ov.remove();
+            box.querySelector('#ak-lk').onclick = function () {
+                nip = box.querySelector('#ak-nip').value.trim();
+                kerja(this, async () => { await panggil({ aksi: 'login_kirim', nip }); langkah2(); }, box);
+            };
+        };
+        const langkah2 = () => {
+            box.innerHTML = `<h3>Masukkan kode</h3>
+                <p class="s">Jika NIP terdaftar dan nomor WA-nya sudah terverifikasi, kode dikirim ke WhatsApp (berlaku 10 menit). Belum punya nomor terverifikasi? Masuk dulu dengan password, lalu daftarkan di Pengaturan.</p>
+                <label for="ak-k">Kode dari WhatsApp</label>
+                <input id="ak-k" inputmode="numeric" maxlength="6" autocomplete="one-time-code">
+                <button class="b" id="ak-ms">Masuk</button>
+                <button class="b2" id="ak-bt">Batal</button>`;
+            box.querySelector('#ak-bt').onclick = () => ov.remove();
+            const k = box.querySelector('#ak-k'); k.focus();
+            k.addEventListener('keydown', e => { if (e.key === 'Enter') box.querySelector('#ak-ms').click(); });
+            box.querySelector('#ak-ms').onclick = function () {
+                const kode = k.value.trim();
+                kerja(this, async () => {
+                    if (!/^\d{6}$/.test(kode)) throw new Error('Kode terdiri dari 6 angka.');
+                    const j = await panggil({ aksi: 'login_verifikasi', nip, kode });
+                    try { await onToken(nip, j.token_hash); }
+                    catch (e) { throw new Error(petaGalat ? petaGalat(e) : (e.message || 'Gagal masuk.')); }
+                }, box);
+            };
+        };
+        langkah1();
+    };
+
     document.addEventListener('DOMContentLoaded', () => {
         // hanya di dashboard (ada sidebar); index.html tidak memicu dialog paksa
         if (document.getElementById('app') && localStorage.getItem('nip')) setTimeout(() => window.keamananPeriksa(), 1200);

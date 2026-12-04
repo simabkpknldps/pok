@@ -135,6 +135,11 @@
                         <div><div class="font-semibold text-[14px]">Jarwo</div><div style="color:#ddd9ff;">Foto kuitansi, drafnya dibuatkan.</div></div>
                     </div>
                 </div>
+                <div class="mt-auto flex flex-wrap items-center gap-2 text-[12px]">
+                    <span id="chipSistem" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full font-semibold" style="background:rgba(255,255,255,0.14);color:#ebe9ff;"><span id="chipSistemTitik" class="w-[7px] h-[7px] rounded-full" style="background:#a0a0b0;"></span><span id="chipSistemTeks">Memeriksa sistem…</span></span>
+                    <span id="chipBaru" class="hidden px-3 py-1 rounded-full" style="background:rgba(255,255,255,0.14);color:#ebe9ff;"></span>
+                    <a href="#" id="linkBaru" class="hidden underline text-white">Apa yang baru</a>
+                </div>
             </aside>
 
             <!-- Panel kanan: formulir -->
@@ -174,9 +179,12 @@
                         <p id="capsInfo" class="hidden text-[12px] mt-1.5 font-medium" style="color:#8a4b00;"><i class="fa-solid fa-triangle-exclamation mr-1"></i>Caps Lock menyala</p>
                     </div>
 
-                    <label class="flex items-center gap-2 text-[13px] cursor-pointer select-none" style="color:#3b3b45;">
-                        <input type="checkbox" id="ingatNip" class="w-4 h-4" style="accent-color: var(--ios-blue);"> Ingat NIP di perangkat ini
-                    </label>
+                    <div class="flex items-center justify-between gap-2 text-[13px]">
+                        <label class="flex items-center gap-2 cursor-pointer select-none" style="color:#3b3b45;">
+                            <input type="checkbox" id="ingatNip" class="w-4 h-4" style="accent-color: var(--ios-blue);"> Ingat NIP di perangkat ini
+                        </label>
+                        <a href="#" id="lupaLink" class="link-ios font-semibold">Lupa password?</a>
+                    </div>
 
                     <p id="loginError" class="hidden text-[13px] px-3.5 py-2.5 rounded-xl text-center" style="background: rgba(255,59,48,0.1); color: #FF3B30;"></p>
 
@@ -187,9 +195,13 @@
                     </button>
                 </form>
 
+                <div class="flex items-center gap-3 text-[12px] my-4" style="color:#55555f;"><span class="flex-1 h-px" style="background:#cfd2e2;"></span>atau<span class="flex-1 h-px" style="background:#cfd2e2;"></span></div>
+                <button type="button" id="loginWaBtn" class="w-full h-12 rounded-[14px] text-[14px] font-semibold flex items-center justify-center gap-2.5" style="background:#eefaf1;border:1px solid #9ad7ad;color:#14532d;">
+                    <i class="fa-brands fa-whatsapp text-[17px]"></i>Masuk dengan kode WhatsApp
+                </button>
+
                 <p class="text-center text-[13px] mt-5" style="color: #55555f;">
-                    Belum punya akun? <a href="#" id="daftarLink" class="link-ios font-medium">Daftar</a>
-                    &nbsp;·&nbsp; <a href="#" id="lupaLink" class="link-ios font-medium">Lupa password?</a>
+                    Belum punya akun? <a href="#" id="daftarLink" class="link-ios font-semibold">Daftar</a>
                 </p>
             </div>
         </div>
@@ -300,7 +312,7 @@
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
     <script src="js/supabase-config.js"></script>
     <script src="js/pimpinan.js"></script>
-    <script src="js/keamanan.js"></script>
+    <script src="js/keamanan.js?v=5"></script>
 
     <script>
         document.getElementById('tahunFooter').textContent = new Date().getFullYear();
@@ -323,6 +335,40 @@
             const cek = e => { if (e.getModifierState) caps.classList.toggle('hidden', !e.getModifierState('CapsLock')); };
             pw.addEventListener('keydown', cek); pw.addEventListener('keyup', cek); pw.addEventListener('blur', () => caps.classList.add('hidden'));
         })();
+
+        // Chip status sistem (cek nyata ke database) + info pembaruan terakhir
+        (async function chipPanelKiri() {
+            const titik = document.getElementById('chipSistemTitik'), teks = document.getElementById('chipSistemTeks'), chip = document.getElementById('chipSistem');
+            try {
+                const r = await fetch(SUPABASE_URL + '/rest/v1/', { headers: { apikey: SUPABASE_KEY }, signal: AbortSignal.timeout(6000) });
+                if (!r.ok && r.status >= 500) throw new Error('x');
+                titik.style.background = '#34c759'; chip.style.background = 'rgba(52,199,89,0.22)'; chip.style.color = '#c9ffd8'; teks.textContent = 'Sistem normal';
+            } catch (e) {
+                titik.style.background = '#ffb020'; chip.style.background = 'rgba(255,176,32,0.22)'; chip.style.color = '#ffe3a6'; teks.textContent = 'Sistem lambat / terganggu';
+            }
+            try {
+                const src = await (await fetch('js/fitur-baru.js', { cache: 'no-cache' })).text();
+                const m = src.match(/FITUR_UPDATE\s*=\s*\[[\s\S]*?judul:\s*'([^']+)'/);
+                const tg = src.match(/FITUR_UPDATE\s*=\s*\[[\s\S]*?tanggal:\s*'(\d{4})-(\d{2})-(\d{2})'/);
+                if (m) {
+                    const bln = ['Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des'];
+                    const c = document.getElementById('chipBaru'); c.textContent = (tg ? 'Pembaruan ' + parseInt(tg[3]) + ' ' + bln[parseInt(tg[2]) - 1] : 'Pembaruan terakhir'); c.classList.remove('hidden');
+                    const a = document.getElementById('linkBaru'); a.classList.remove('hidden'); a.title = m[1];
+                    a.addEventListener('click', ev => { ev.preventDefault(); alert('Pembaruan terakhir:\n' + m[1] + '\n\nDaftar lengkap ada di lonceng notifikasi setelah masuk.'); });
+                }
+            } catch (e) { }
+        })();
+
+        // Masuk dengan kode WhatsApp
+        document.getElementById('loginWaBtn').addEventListener('click', () => {
+            if (!window.akunLoginWa) return showLoginError('Fitur belum siap, muat ulang halaman.');
+            window.akunLoginWa(document.getElementById('nip').value.trim(), async (nip, tokenHash) => {
+                const { error } = await sb.auth.verifyOtp({ token_hash: tokenHash, type: 'magiclink' });
+                if (error) throw error;
+                try { localStorage.removeItem('wajibGanti'); } catch (e) { }
+                await lanjutLogin(nip);
+            }, pesanGalatLogin);
+        });
 
         // Tampilkan pesan jika datang dari auto-logout (idle 1 jam) atau logout manual
         (function checkLogoutReason() {
@@ -518,6 +564,66 @@
             document.getElementById('loginError').classList.add('hidden');
         }
 
+        // Langkah setelah autentikasi berhasil (password ATAU kode WhatsApp): ambil profil lalu tentukan kantor/mode.
+        async function lanjutLogin(nipInput) {
+            // 2. Ambil profil pegawai (nama, jabatan, admin, dst) dari Supabase.
+            const { data: profil, error: profilError } = await sb
+                .from('pegawai')
+                .select('*')
+                .eq('id', nipInput)
+                .single();
+            if (profilError || !profil) {
+                throw { code: 'profil-tidak-ditemukan' };
+            }
+
+            // 3. realUrl (backend GAS) tetap diambil spt biasa — masih dipakai
+            //    hampir semua fitur lain di aplikasi selain login ini sendiri.
+            const resUrl = await fetch(redirectorUrl);
+            const realUrl = await resUrl.text();
+            localStorage.setItem('realUrl', realUrl);
+
+            // 4. Tentukan alur kantor/mode sebelum redirect:
+            //    - superadmin -> tanya mode (User Biasa / SuperAdmin)
+            //    - kantor_id terisi DAN kantor itu berstatus 'aktif' -> langsung
+            //      lanjut sesuai role tersimpan (admin/aksesMenu/biasa), otomatis
+            //      pakai database kantor itu (walau POK/Kegiatan-nya masih kosong,
+            //      itu cuma soal data belum diisi, bukan soal akses).
+            //    - kantor_id NULL, ATAU kantor-nya ada tapi statusnya 'nonaktif'
+            //      -> paksa role biasa (Perjadinku/Perbantuan/Referensi saja),
+            //      terlepas dari flag admin/aksesMenu yg tersimpan, lalu tanya
+            //      kantor tujuan (dari kantor2 yg AKTIF saja).
+            profil.id = nipInput;
+
+            let kantorAsalAktif = false;
+            if (profil.kantor_id) {
+                const { data: kantorAsal } = await sb.from('kantor').select('status').eq('id', profil.kantor_id).maybeSingle();
+                kantorAsalAktif = !!(kantorAsal && kantorAsal.status === 'aktif');
+            }
+
+            if (profil.superadmin === '1') {
+                pendingProfil = profil;
+                showModePilihModal();
+            } else if (profil.kantor_id && kantorAsalAktif) {
+                pendingProfil = profilDenganAksesOtomatis(profil, kantorAsalAktif);
+                finishLogin(pendingProfil, profil.kantor_id, false);
+            } else {
+                // Kantor asal tidak terdaftar / nonaktif -> paksa biasa, apapun
+                // flag admin/aksesMenu yg mungkin masih tersimpan dari saat
+                // kantornya dulu masih aktif.
+                pendingProfil = { ...profil, admin: '', akses_menu: '' };
+                await showKantorPilihModal({ semuaKantor: false, forceAdmin: false });
+            }
+        }
+
+        // Pesan galat login yang ramah (dipakai login password dan login kode WhatsApp)
+        function pesanGalatLogin(err) {
+            const msg = (err && err.message || '').toLowerCase();
+            if (err && err.code === 'profil-tidak-ditemukan') return 'Profil pegawai tidak ditemukan di database. Hubungi admin.';
+            if (msg.includes('invalid login credentials') || msg.includes('invalid_credentials')) return 'NIP atau password salah. Password default adalah NIP.';
+            if (msg.includes('rate limit') || msg.includes('too many requests')) return 'Terlalu banyak percobaan gagal. Coba lagi sebentar lagi.';
+            return 'Koneksi ke server gagal, pastikan redirector aktif.';
+        }
+
         document.getElementById('loginForm').addEventListener('submit', async (e) => {
             e.preventDefault();
             hideLoginError();
@@ -539,64 +645,9 @@
                 // Password awal (= NIP) wajib diganti setelah masuk (lihat js/keamanan.js)
                 try { if (passwordInput === nipInput) localStorage.setItem('wajibGanti', '1'); else localStorage.removeItem('wajibGanti'); } catch (e) { }
 
-                // 2. Ambil profil pegawai (nama, jabatan, admin, dst) dari Supabase.
-                const { data: profil, error: profilError } = await sb
-                    .from('pegawai')
-                    .select('*')
-                    .eq('id', nipInput)
-                    .single();
-                if (profilError || !profil) {
-                    throw { code: 'profil-tidak-ditemukan' };
-                }
-
-                // 3. realUrl (backend GAS) tetap diambil spt biasa — masih dipakai
-                //    hampir semua fitur lain di aplikasi selain login ini sendiri.
-                const resUrl = await fetch(redirectorUrl);
-                const realUrl = await resUrl.text();
-                localStorage.setItem('realUrl', realUrl);
-
-                // 4. Tentukan alur kantor/mode sebelum redirect:
-                //    - superadmin -> tanya mode (User Biasa / SuperAdmin)
-                //    - kantor_id terisi DAN kantor itu berstatus 'aktif' -> langsung
-                //      lanjut sesuai role tersimpan (admin/aksesMenu/biasa), otomatis
-                //      pakai database kantor itu (walau POK/Kegiatan-nya masih kosong,
-                //      itu cuma soal data belum diisi, bukan soal akses).
-                //    - kantor_id NULL, ATAU kantor-nya ada tapi statusnya 'nonaktif'
-                //      -> paksa role biasa (Perjadinku/Perbantuan/Referensi saja),
-                //      terlepas dari flag admin/aksesMenu yg tersimpan, lalu tanya
-                //      kantor tujuan (dari kantor2 yg AKTIF saja).
-                profil.id = nipInput;
-
-                let kantorAsalAktif = false;
-                if (profil.kantor_id) {
-                    const { data: kantorAsal } = await sb.from('kantor').select('status').eq('id', profil.kantor_id).maybeSingle();
-                    kantorAsalAktif = !!(kantorAsal && kantorAsal.status === 'aktif');
-                }
-
-                if (profil.superadmin === '1') {
-                    pendingProfil = profil;
-                    showModePilihModal();
-                } else if (profil.kantor_id && kantorAsalAktif) {
-                    pendingProfil = profilDenganAksesOtomatis(profil, kantorAsalAktif);
-                    finishLogin(pendingProfil, profil.kantor_id, false);
-                } else {
-                    // Kantor asal tidak terdaftar / nonaktif -> paksa biasa, apapun
-                    // flag admin/aksesMenu yg mungkin masih tersimpan dari saat
-                    // kantornya dulu masih aktif.
-                    pendingProfil = { ...profil, admin: '', akses_menu: '' };
-                    await showKantorPilihModal({ semuaKantor: false, forceAdmin: false });
-                }
+                await lanjutLogin(nipInput);
             } catch (err) {
-                const msg = (err && err.message || '').toLowerCase();
-                if (err && err.code === 'profil-tidak-ditemukan') {
-                    showLoginError('Profil pegawai tidak ditemukan di database. Hubungi admin.');
-                } else if (msg.includes('invalid login credentials') || msg.includes('invalid_credentials')) {
-                    showLoginError('NIP atau password salah. Password default adalah NIP.');
-                } else if (msg.includes('rate limit') || msg.includes('too many requests')) {
-                    showLoginError('Terlalu banyak percobaan gagal. Coba lagi sebentar lagi.');
-                } else {
-                    showLoginError('Koneksi ke server gagal, pastikan redirector aktif.');
-                }
+                showLoginError(pesanGalatLogin(err));
             } finally {
                 btn.disabled = false;
                 btnText.textContent = 'Masuk';

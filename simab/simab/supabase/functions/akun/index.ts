@@ -1,4 +1,4 @@
-// Akun — verifikasi nomor WA, lupa password (kode lewat WhatsApp). Edge Function (Deno).
+// Akun — verifikasi nomor WA, lupa password, dan masuk dengan kode (semuanya lewat WhatsApp). Edge Function (Deno).
 // Deploy TANPA verifikasi JWT (aksi lupa password dipanggil sebelum login):
 //   supabase functions deploy akun --no-verify-jwt
 // Secrets opsional: OTP_PEPPER (acak panjang, memperkuat hash kode)
@@ -150,6 +150,30 @@ Deno.serve(async (req: Request) => {
       const r = await fetch(`${SB_URL}/auth/v1/admin/users/${uid}`, { method: "PUT", headers: H, body: JSON.stringify({ password: String(b.password_baru) }) });
       if (!r.ok) throw new Error("Gagal mengubah password: " + (await r.text()).slice(0, 160));
       return json({ ok: true });
+    }
+
+    // ---- masuk dengan kode WhatsApp (belum login) ----
+    if (b.aksi === "login_kirim") {
+      const nip = String(b.nip || "").trim();
+      if (!/^\d{6,25}$/.test(nip)) throw new Galat("NIP tidak valid.");
+      const k = (await rest(`pegawai_kontak?select=no_wa,terverifikasi_pada&nip=eq.${q(nip)}`))[0];
+      if (k && k.terverifikasi_pada) {
+        await buatKode(nip, "login", k.no_wa, ipHash,
+          (c) => `*SiMAB* – kode masuk: *${c}*\nBerlaku ${BERLAKU_MENIT} menit. Jika Anda tidak sedang masuk ke SiMAB, abaikan pesan ini dan jangan berikan kode kepada siapa pun.`);
+      }
+      // Jawaban sama baik NIP terdaftar maupun tidak, agar NIP tidak bisa ditebak.
+      return json({ ok: true, menit: BERLAKU_MENIT });
+    }
+    if (b.aksi === "login_verifikasi") {
+      const nip = String(b.nip || "").trim();
+      if (!/^\d{6,25}$/.test(nip)) throw new Galat("NIP tidak valid.");
+      await periksaKode(nip, "login", b.kode);
+      const r = await fetch(`${SB_URL}/auth/v1/admin/generate_link`, { method: "POST", headers: H, body: JSON.stringify({ type: "magiclink", email: nip + EMAIL_DOMAIN }) });
+      if (!r.ok) throw new Galat("Akun tidak ditemukan.", 404);
+      const d = await r.json();
+      const token = d.hashed_token || d?.properties?.hashed_token;
+      if (!token) throw new Error("Token masuk tidak tersedia.");
+      return json({ ok: true, token_hash: token });
     }
 
     throw new Galat("Aksi tidak dikenal.");
