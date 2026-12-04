@@ -11,6 +11,7 @@ const pgKantor = () => (window.getKantorAktif && window.getKantorAktif()) || loc
 async function initPengingatPage() {
     const t = document.getElementById('page-title'); if (t) t.innerText = 'Pengingat LPT';
     if (!pgBoleh()) { document.getElementById('pg-root').innerHTML = '<div class="text-center mt-10" style="color:var(--label-secondary)">Halaman ini hanya untuk admin dan superadmin.</div>'; return; }
+    if (localStorage.getItem('superadmin') === '1' || localStorage.getItem('superadminMode') === '1') { const c = document.getElementById('pg-balasan-card'); if (c) c.style.display = ''; }
     await pgMuatAtur();
     await pgMuat();
 }
@@ -57,6 +58,20 @@ function pgPopup(nip) {
     if (!st.length) { alert('Nomor ST tidak ditemukan pada kegiatan orang ini.'); return; }
     window.waPengingatBuka({ st, nip });
 }
+async function pgBalasan() {
+    if (localStorage.getItem('superadmin') !== '1' && localStorage.getItem('superadminMode') !== '1') return;
+    const { data, error } = await sb.rpc('pengingat_lpt_balasan', { p_limit: 200 });
+    if (error) { alert('Gagal memuat: ' + error.message + (/does not exist|Could not find/i.test(error.message) ? '\n(jalankan supabase-pengingat-lpt.sql dulu)' : '')); return; }
+    document.getElementById('pg-bal-pop')?.remove();
+    const el = document.createElement('div'); el.id = 'pg-bal-pop';
+    el.style.cssText = 'position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;padding:16px';
+    const baris = (data || []).map(r => `<div style="padding:10px 0;border-bottom:1px solid #eef0f3"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><b>${pgEsc(r.nama || 'Tidak dikenal')}</b><span style="color:#6e6e73;font-size:11.5px">${pgEsc(new Date(r.waktu).toLocaleString('id-ID'))}</span></div><div style="color:#6e6e73;font-size:11.5px">${pgEsc(pgTelp(r.no_wa))}${r.nip ? ' · ' + pgEsc(r.nip) : ''}</div><div style="white-space:pre-wrap;margin-top:3px">${pgEsc(r.pesan)}</div></div>`).join('');
+    el.innerHTML = `<div style="background:#fff;border-radius:18px;width:min(640px,100%);max-height:88vh;display:flex;flex-direction:column;font-size:13px"><div style="padding:14px 20px;border-bottom:1px solid #eef0f3;display:flex;justify-content:space-between;align-items:center;font-weight:700;font-size:16px"><span><i class="fa-solid fa-inbox"></i> Balasan ke nomor bot</span><div style="display:flex;gap:6px"><button class="pg-btn" id="pg-bal-muat">Muat ulang</button><button class="pg-btn" id="pg-bal-x">✕</button></div></div><div style="padding:4px 20px 14px;overflow:auto">${baris || '<div style="padding:18px;color:#6e6e73">Belum ada balasan tercatat. (Hanya pesan pribadi dari pegawai yang nomornya terdaftar yang dicatat.)</div>'}</div></div>`;
+    document.body.appendChild(el);
+    el.querySelector('#pg-bal-x').onclick = () => el.remove();
+    el.querySelector('#pg-bal-muat').onclick = pgBalasan;
+    el.addEventListener('click', e => { if (e.target === el) el.remove(); });
+}
 async function pgKirim(nips) {
     const target = nips ? pgData.filter(r => nips.includes(r.nip)) : pgData.filter(r => r.no_wa);
     if (!target.length) return;
@@ -87,4 +102,4 @@ async function pgCakupan() {
 }
 
 window.initPengingatPage = initPengingatPage;
-window.pgMuat = pgMuat; window.pgKirim = pgKirim; window.pgPopup = pgPopup; window.pgSimpanAtur = pgSimpanAtur; window.pgIsiNomor = pgIsiNomor; window.pgCakupan = pgCakupan;
+window.pgMuat = pgMuat; window.pgKirim = pgKirim; window.pgBalasan = pgBalasan; window.pgPopup = pgPopup; window.pgSimpanAtur = pgSimpanAtur; window.pgIsiNomor = pgIsiNomor; window.pgCakupan = pgCakupan;

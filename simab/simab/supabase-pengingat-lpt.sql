@@ -281,3 +281,31 @@ begin
   return jsonb_build_object('diantrekan', n_ok, 'gagal', n_gagal, 'masalah', to_jsonb(masalah));
 end $$;
 grant execute on function public.pengingat_lpt_kirim_pilihan(text, int, jsonb, text, text) to authenticated;
+
+-- =====================================================================
+-- Pemantau balasan: pesan WA masuk ke nomor bot dari pegawai yang punya nomor terdaftar.
+-- Hanya dicatat oleh bot (service key); hanya SUPERADMIN yang bisa membaca. Simpan 90 hari.
+-- =====================================================================
+create table if not exists public.wa_inbox (
+  id bigserial primary key,
+  no_wa text not null,
+  pesan text not null,
+  waktu timestamptz not null default now()
+);
+create index if not exists wa_inbox_waktu_idx on public.wa_inbox (waktu desc);
+alter table public.wa_inbox enable row level security;   -- tanpa policy: hanya service key & fungsi di bawah
+
+create or replace function public.pengingat_lpt_balasan(p_limit int default 100)
+returns table (id bigint, waktu timestamptz, no_wa text, nip text, nama text, pesan text)
+language plpgsql security definer set search_path = public as $$
+begin
+  if not public.fn_is_superadmin() then raise exception 'Hanya superadmin'; end if;
+  delete from public.wa_inbox where waktu < now() - interval '90 days';
+  return query
+    select i.id, i.waktu, i.no_wa, kt.nip, pg.nama::text, i.pesan
+    from public.wa_inbox i
+    left join public.pegawai_kontak kt on public.fn_pl_nomor(kt.no_wa) = public.fn_pl_nomor(i.no_wa)
+    left join public.pegawai pg on pg.id::text = kt.nip
+    order by i.waktu desc limit greatest(1, least(coalesce(p_limit, 100), 500));
+end $$;
+grant execute on function public.pengingat_lpt_balasan(int) to authenticated;
