@@ -519,6 +519,21 @@
             else {
             await langkah('Sumber Dana = ' + job.sumberDana, () => pilihDropdown(/Sumber Dana/i, new RegExp('^\\s*' + (/^PNBP$/i.test(job.sumberDana) ? '(?:PNBP|PNP)' : job.sumberDana) + '\\b', 'i'), document));   // di SAKTI PNBP berlabel "PNP"
             await tunggu(800);
+            // Form yang dibuka ulang (detil ke-2 dst) kadang sudah berisi Sumber Dana yang sama sehingga tidak dipilih ulang,
+            // dan KPPN/No. Register tidak muncul. Kalau begitu: pilih sementara sumber dana lain, lalu kembali ke yang dimaksud.
+            await langkah('Pastikan KPPN / No. Register muncul', async () => {
+                const ada = await sampai(() => temukan(/No\. ?Register/i, 'dropdown', document), 2500);
+                if (ada) return 'sudah muncul';
+                const target = new RegExp('^\\s*' + (/^PNBP$/i.test(job.sumberDana) ? '(?:PNBP|PNP)' : job.sumberDana) + '\\b', 'i');
+                const lain = /^PNBP$/i.test(job.sumberDana) ? /^\s*RM\b/i : /^\s*(?:PNBP|PNP)\b/i;
+                catat('  belum muncul; Sumber Dana dipilih ulang lewat pilihan lain');
+                try { await pilihDropdown(/Sumber Dana/i, lain, document); } catch (e) { catat('  pilihan sementara gagal: ' + e.message); }
+                await tunggu(1000);
+                await pilihDropdown(/Sumber Dana/i, target, document);
+                await tunggu(1200);
+                const ok = await sampai(() => temukan(/No\. ?Register/i, 'dropdown', document), 4000);
+                return ok ? 'muncul setelah dipilih ulang' : 'masih belum muncul (lanjut, langkah berikut akan memberi tahu)';
+            });
             await langkah('Periksa KPPN / Cara Penarikan / No. Register terisi', async () => {
                 const dr = [/KPPN/i, /Cara Penarikan/i, /No\. ?Register/i].map(re => { const f = temukan(re, 'dropdown', document); return f ? bersih(f.el.textContent, 40) : '(tidak ditemukan)'; });
                 return dr.join(' | ');
