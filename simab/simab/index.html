@@ -196,6 +196,109 @@
 
         <p class="text-center text-[11px] mt-5" style="color: rgba(255,255,255,0.75); text-shadow: 0 1px 2px rgba(0,0,0,0.15);">&copy; <span id="tahunFooter"></span> SiMAB &mdash; KPKNL Denpasar</p>
     </div>
+    <!-- Modal Daftar Akun -->
+    <div id="daftarModal" class="hidden fixed inset-0 items-center justify-center p-4 z-50" style="background: rgba(0,0,0,0.35); backdrop-filter: blur(4px);">
+        <div class="glass-card w-full max-w-sm rounded-[24px] p-6 max-h-[90vh] overflow-y-auto" style="background: rgba(255,255,255,0.85);">
+            <div class="flex items-center justify-between mb-5">
+                <h2 class="text-[1.2rem] font-semibold" style="color: var(--label);">Daftar Akun</h2>
+                <button type="button" id="daftarCloseBtn" class="text-lg" style="color: var(--label-secondary);">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+
+            <div id="daftarStep1">
+                <label class="ios-label block mb-1.5 ml-0.5">Kantor</label>
+                <select id="daftarKantor" class="ios-field mb-3">
+                    <option value="">-- Memuat daftar kantor... --</option>
+                </select>
+
+                <label class="ios-label block mb-1.5 ml-0.5">NIP</label>
+                <div class="flex gap-2">
+                    <input type="text" id="daftarCekNip" placeholder="Masukkan NIP" class="ios-field flex-1">
+                    <button type="button" id="daftarBtnCek"
+                        class="btn-ios px-4 text-[14px] shrink-0">
+                        Cek
+                    </button>
+                </div>
+                <p id="daftarCekMsg" class="hidden text-[13px] px-3.5 py-2.5 rounded-xl mt-3"></p>
+            </div>
+
+            <div id="daftarStep2" class="hidden space-y-3 mt-4">
+                <div>
+                    <label class="ios-label block mb-1.5 ml-0.5">Nama</label>
+                    <input type="text" id="daftarNama" class="ios-field">
+                </div>
+                <div>
+                    <label class="ios-label block mb-1.5 ml-0.5">NIP</label>
+                    <input type="text" id="daftarNip" class="ios-field">
+                </div>
+                <div>
+                    <label class="ios-label block mb-1.5 ml-0.5">Jabatan</label>
+                    <input type="text" id="daftarJabatan" class="ios-field">
+                </div>
+                <div>
+                    <label class="ios-label block mb-1.5 ml-0.5">Pangkat</label>
+                    <select id="daftarPangkat" class="ios-field">
+                        <option value="">-- Pilih Pangkat --</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="ios-label block mb-1.5 ml-0.5">Status</label>
+                    <!-- Kalau NIP ketemu: teks read-only. Kalau tidak ketemu: dropdown pilihan. -->
+                    <input type="text" id="daftarStatusText" readonly class="hidden ios-field" style="color: var(--label-secondary);">
+                    <select id="daftarStatusSelect" class="hidden ios-field">
+                        <option value="1">PNS</option>
+                        <option value="0">PPNPN</option>
+                    </select>
+                </div>
+
+                <p id="daftarKeteranganDitemukan" class="hidden text-[12px] italic" style="color: var(--label-secondary);">
+                    Data dapat diubah pada menu setting saat berhasil login
+                </p>
+
+                <p id="daftarError" class="hidden text-[13px] px-3.5 py-2.5 rounded-xl text-center" style="background: rgba(255,59,48,0.1); color: #FF3B30;"></p>
+                <p id="daftarSuccess" class="hidden text-[13px] px-3.5 py-2.5 rounded-xl text-center" style="background: rgba(52,199,89,0.12); color: #248A3D;"></p>
+
+                <button type="button" id="daftarBtnSimpan"
+                    class="btn-ios w-full py-3 text-[15px] flex items-center justify-center gap-2 disabled:cursor-not-allowed">
+                    <span id="daftarBtnSimpanText">Daftar</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal: Pilih Mode (khusus akun superadmin) -->
+    <div id="modePilihModal" class="hidden fixed inset-0 items-center justify-center p-4 z-50" style="background: rgba(0,0,0,0.35); backdrop-filter: blur(4px);">
+        <div class="glass-card w-full max-w-sm rounded-[24px] p-6" style="background: rgba(255,255,255,0.85);">
+            <h2 class="text-[1.1rem] font-semibold mb-1 text-center" style="color: var(--label);">Masuk sebagai?</h2>
+            <p class="text-[13px] text-center mb-5" style="color: var(--label-secondary);">Akun Anda punya akses SuperAdmin.</p>
+            <div class="space-y-2.5">
+                <button type="button" id="modePilihBiasaBtn" class="btn-ios w-full py-3 text-[14px]">
+                    Reguler
+                </button>
+                <button type="button" id="modePilihSuperadminBtn" class="w-full py-3 text-[14px] rounded-xl font-medium"
+                    style="background: rgba(118,118,128,0.16); color: var(--label);">
+                    Admin
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal: Pilih Kantor -->
+    <div id="kantorPilihModal" class="hidden fixed inset-0 items-center justify-center p-4 z-50" style="background: rgba(0,0,0,0.35); backdrop-filter: blur(4px);">
+        <div class="glass-card w-full max-w-sm rounded-[24px] p-6" style="background: rgba(255,255,255,0.85);">
+            <h2 class="text-[1.1rem] font-semibold mb-1 text-center" style="color: var(--label);">Pilih Kantor</h2>
+            <p id="kantorPilihSubtitle" class="text-[13px] text-center mb-5" style="color: var(--label-secondary);">Data yang Anda input akan tercatat di kantor ini.</p>
+            <div id="kantorPilihList" class="space-y-2 max-h-72 overflow-y-auto">
+                <!-- diisi JS -->
+            </div>
+            <p id="kantorPilihError" class="hidden text-[13px] px-3.5 py-2.5 rounded-xl text-center mt-3" style="background: rgba(255,59,48,0.1); color: #FF3B30;"></p>
+        </div>
+    </div>
+
+
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+    <script src="js/supabase-config.js"></script>
     <script src="js/pimpinan.js"></script>
     <script src="js/keamanan.js"></script>
 
