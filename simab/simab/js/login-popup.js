@@ -1,6 +1,5 @@
 // Halaman login: popup "Info Perbendaharaan" dan chat "Coba Jarwo?" (tamu, maks 10 pesan, tanpa akses data SiMAB).
 (function () {
-    const MAKS_PESAN = 10;
     const esc = (v) => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
     const css = document.createElement('style');
@@ -78,34 +77,39 @@
     const muatRiwayat = () => { try { const a = JSON.parse(sessionStorage.getItem(KUNCI) || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } };
     const simpanRiwayat = (a) => { try { sessionStorage.setItem(KUNCI, JSON.stringify(a)); } catch (e) { } };
 
+    const KUNCI_BLOK = 'jarwoTamuBlokirSampai';
+    const blokirSampai = () => { try { return Number(localStorage.getItem(KUNCI_BLOK)) || 0; } catch (e) { return 0; } };
+    const setBlokir = (ms) => { try { ms ? localStorage.setItem(KUNCI_BLOK, String(ms)) : localStorage.removeItem(KUNCI_BLOK); } catch (e) { } };
+    const teksSisa = (ms) => { const m = Math.max(1, Math.ceil(ms / 60000)), j = Math.floor(m / 60), mm = m % 60; return ('dalam ' + (j ? j + ' jam ' : '') + (mm || !j ? mm + ' menit' : '')).trim(); };
+
     function bukaJarwo() {
         let riwayat = muatRiwayat();
         const bawah = '<form class="lp-in" id="lpForm" autocomplete="off"><input id="lpTeks" type="text" maxlength="600" placeholder="Tanya Jarwo sesuatu…" aria-label="Pesan untuk Jarwo"><button type="submit" id="lpKirim">Kirim</button></form>';
-        const ov = buka('Jarwo', 'Asisten AI SiMAB · mode tamu', '<div class="lp-chat" id="lpChat"></div>', 'Mode tamu: maksimal ' + MAKS_PESAN + ' pesan, dan Jarwo tidak membahas isi SiMAB. Masuk untuk memakai Jarwo sepenuhnya.', { bawah });
+        const ov = buka('Jarwo', 'Asisten AI SiMAB · mode tamu', '<div class="lp-chat" id="lpChat"></div>', 'Untuk akses penuh silakan login', { bawah });
         const chat = ov.querySelector('#lpChat'), form = ov.querySelector('#lpForm'), teks = ov.querySelector('#lpTeks'), kirim = ov.querySelector('#lpKirim'), body = ov.querySelector('.lp-body');
         const tambah = (kelas, isi) => { const d = document.createElement('div'); d.className = 'lp-m ' + kelas; d.textContent = isi; chat.appendChild(d); body.scrollTop = body.scrollHeight; return d; };
-        const dipakai = () => riwayat.filter(x => x.role === 'user').length;
+        const pesanBatas = () => 'Batas 10 pertanyaan tercapai. Coba lagi ' + teksSisa(blokirSampai() - Date.now()) + ', atau login untuk akses penuh.';
         const kunci = (pesan) => { teks.disabled = true; kirim.disabled = true; if (pesan) tambah('i', pesan); };
         tambah('j', 'Halo, saya Jarwo. Silakan tanya apa saja yang umum. Untuk data SiMAB, masuk dulu ya.');
         riwayat.forEach(x => tambah(x.role === 'user' ? 'u' : 'j', x.content));
-        if (dipakai() >= MAKS_PESAN) kunci('Batas ' + MAKS_PESAN + ' pesan tercapai. Masuk ke SiMAB untuk memakai Jarwo sepenuhnya.'); else teks.focus();
+        if (blokirSampai() > Date.now()) kunci(pesanBatas()); else { setBlokir(0); teks.focus(); }
         form.addEventListener('submit', async (e) => {
             e.preventDefault();
-            const t = teks.value.trim(); if (!t || dipakai() >= MAKS_PESAN) return;
+            const t = teks.value.trim(); if (!t || blokirSampai() > Date.now()) return;
             teks.value = ''; riwayat.push({ role: 'user', content: t }); tambah('u', t);
             kirim.disabled = true; teks.disabled = true;
-            const tunggu = tambah('j', 'Jarwo mengetik…');
+            const tunggu = tambah('j', 'Jarwo mengetik…'); let lastSisa = null, lastDetik = 0;
             try {
                 const r = await fetch(SUPABASE_URL + '/functions/v1/jarwo-tamu', { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: SUPABASE_KEY, Authorization: 'Bearer ' + SUPABASE_KEY }, body: JSON.stringify({ pesan: riwayat }), signal: AbortSignal.timeout(40000) });
                 const j = await r.json().catch(() => ({}));
-                if (!r.ok) { tunggu.remove(); riwayat.pop(); simpanRiwayat(riwayat); if (j.batas) kunci(j.error); else { tambah('i', j.error || 'Jarwo sedang tidak bisa menjawab.'); teks.disabled = false; kirim.disabled = false; } return; }
-                tunggu.textContent = j.jawaban || '(tidak ada jawaban)';
+                if (!r.ok) { tunggu.remove(); riwayat.pop(); simpanRiwayat(riwayat); if (j.batas) { setBlokir(Date.now() + (Number(j.sisa_detik) || 18000) * 1000); kunci(j.error); } else { tambah('i', j.error || 'Jarwo sedang tidak bisa menjawab.'); teks.disabled = false; kirim.disabled = false; } return; }
+                tunggu.textContent = j.jawaban || '(tidak ada jawaban)'; lastSisa = typeof j.sisa === 'number' ? j.sisa : null; lastDetik = Number(j.sisa_detik) || 0;
                 riwayat.push({ role: 'assistant', content: j.jawaban || '' }); simpanRiwayat(riwayat);
             } catch (err) {
                 tunggu.remove(); riwayat.pop(); simpanRiwayat(riwayat); tambah('i', 'Tidak bisa tersambung ke Jarwo. Coba lagi sebentar.');
             }
             body.scrollTop = body.scrollHeight;
-            if (dipakai() >= MAKS_PESAN) kunci('Batas ' + MAKS_PESAN + ' pesan tercapai. Masuk ke SiMAB untuk memakai Jarwo sepenuhnya.');
+            if (typeof lastSisa === 'number' && lastSisa <= 0) { setBlokir(Date.now() + (lastDetik || 18000) * 1000); kunci(pesanBatas()); }
             else { teks.disabled = false; kirim.disabled = false; teks.focus(); }
         });
     }
