@@ -300,7 +300,7 @@ returns table (id bigint, waktu timestamptz, no_wa text, nip text, nama text, pe
 language plpgsql security definer set search_path = public as $$
 begin
   if not public.fn_is_superadmin() then raise exception 'Hanya superadmin'; end if;
-  delete from public.wa_inbox where waktu < now() - interval '90 days';
+  delete from public.wa_inbox d where d.waktu < now() - interval '90 days';
   return query
     select i.id, i.waktu, i.no_wa, kt.nip, pg.nama::text, i.pesan
     from public.wa_inbox i
