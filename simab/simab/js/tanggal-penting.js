@@ -77,7 +77,8 @@
             const lama = container.querySelector('#dash-tgl-penting'); if (lama) lama.remove();
             const wrap = document.createElement('div'); wrap.innerHTML = bangun(items, hariIni);
             const el = wrap.firstElementChild;
-            container.prepend(el);   // paling atas dashboard
+            const sapa = container.querySelector('#dash-sapa');
+            if (sapa) sapa.after(el); else container.prepend(el);   // di bawah sapaan; kalau tak ada sapaan, paling atas
             el.style.marginBottom = '1rem';
             el.onclick = () => { if (typeof navigate === 'function') navigate('info'); };
         } catch (e) { /* strip bersifat tambahan: gagal tidak mengganggu dashboard */ }

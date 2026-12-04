@@ -201,6 +201,7 @@ window.initTahunAnggaranLabel = initTahunAnggaranLabel;
 // KARTU DASHBOARD YANG BISA DIATUR (tersimpan per akun di browser ini)
 // ============================================================
 const DASH_KARTU = [
+    { id: 'sapa', label: 'Sapaan dan Perlu tindakan' },
     { id: 'cari', label: 'Kolom pencarian kegiatan' },
     { id: 'tanggal', label: 'Tanggal Penting akhir tahun (otomatis tampil Nov-Des)' },
     { id: 'barang', label: 'Belanja Barang' },
@@ -211,6 +212,8 @@ const DASH_KARTU = [
     { id: 'perjadinku', label: 'Perjalanan Dinas Saya (yang sedang berjalan)' },
     { id: 'rpd', label: 'RPD Berjalan' },
     { id: 'spm', label: 'Rekapitulasi SPM' },
+    { id: 'grafikrpd', label: 'Grafik Realisasi dibanding RPD' },
+    { id: 'alur', label: 'Alur Perjalanan Dinas' },
     { id: 'grafikrp', label: 'Grafik Realisasi Perjalanan Dinas (Rp)' },
     { id: 'grafikfrek', label: 'Grafik Realisasi Perjalanan Dinas (Frek)' }
 ];
