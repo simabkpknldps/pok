@@ -468,11 +468,15 @@ function simabKandidatLaporan(sel) {
 // Tutup pop up bawaan e-Perjadin yang terbuka akibat klik tadi (upaya terbaik).
 function simabTutupPopupSitus() {
     try {
-        ['keydown', 'keyup'].forEach(t => document.dispatchEvent(new KeyboardEvent(t, { key: 'Escape', code: 'Escape', keyCode: 27, which: 27, bubbles: true })));
         const judul = [...document.querySelectorAll('*')].find(e => e.children.length === 0 && /^\s*detail\s*laporan\s*$/i.test(e.textContent || ''));
-        const kotak = judul && (judul.closest('mat-dialog-container, [role="dialog"], .modal, .p-dialog') || judul.parentElement && judul.parentElement.parentElement);
-        const x = kotak && [...kotak.querySelectorAll('button, [role="button"], mat-icon, i, svg')].find(e => /close|tutup|×|✕|x/i.test((e.textContent || '') + (e.getAttribute('aria-label') || '') + (e.className && e.className.baseVal === undefined ? e.className : '')));
-        if (x) x.click();
+        let el = judul, x = null;
+        for (let i = 0; i < 6 && el && !x; i++, el = el.parentElement) {
+            const btn = [...el.querySelectorAll('button, [role="button"], a, mat-icon, i')].filter(e => !/lihat\s*nadine/i.test(e.textContent || '') && !e.closest('#simab-toast-lpt'))
+                .filter(e => { const t = (e.textContent || '').trim(); return !t || /^(x|×|✕|close|tutup)$/i.test(t); });
+            if (btn.length) x = btn[btn.length - 1];
+        }
+        if (x) (x.closest('button, [role="button"], a') || x).click();
+        ['keydown', 'keyup'].forEach(t => document.dispatchEvent(new KeyboardEvent(t, { key: 'Escape', code: 'Escape', keyCode: 27, which: 27, bubbles: true })));
         const bd = document.querySelector('.cdk-overlay-backdrop'); if (bd) bd.click();
     } catch (e) { /* abaikan */ }
 }
@@ -563,7 +567,8 @@ async function simabKirimLpt(td, otomatis) {
         if (otomatis) simabToast('✓ LPT ' + kode + ' sudah masuk Drive dan tersambung ke SiMAB.', 'hijau');
         else if (hidup()) {
             modal.innerHTML = `<div style="background:#f0fdf4;border:1px solid #bbf7d0;color:#166534;border-radius:8px;padding:12px;font-size:13px;line-height:1.6;">✓ Dokumen LPT <b>${escHtml(kode)}</b> tersimpan di Google Drive dan tersambung ke ${r.jumlah} baris kegiatan di SiMAB. Bisa dilihat di tab <b>LPT</b> saat uraian diklik.</div><div style="display:flex;justify-content:flex-end;margin-top:12px;"><button id="simab-ok" style="padding:8px 16px;background:#0369a1;color:#fff;border:none;border-radius:8px;font-size:13px;font-weight:600;cursor:pointer;">Tutup</button></div>`;
-            modal.querySelector('#simab-ok').onclick = () => { simabSedangLpt = false; overlay.remove(); };
+            const ovTutup = overlay;
+            modal.querySelector('#simab-ok').onclick = () => { ovTutup.remove(); };
             simabSedangLpt = false; overlay = null;
             const nxt = simabAntrianLpt.shift(); if (nxt) setTimeout(() => simabKirimLpt(nxt, true), 600);
             return;
@@ -571,7 +576,7 @@ async function simabKirimLpt(td, otomatis) {
     } else {
         const msg = (r && r.error) || 'Ekstensi tidak terhubung.';
         if (otomatis) simabToast('LPT ' + kode + ' gagal dikirim: ' + msg, 'merah');
-        else if (hidup()) { modal.innerHTML = `<div style="background:#fef2f2;border:1px solid #fecaca;color:#b91c1c;border-radius:8px;padding:12px;font-size:13px;line-height:1.5;">Gagal mengirim LPT: ${escHtml(msg)}</div><div style="display:flex;justify-content:flex-end;margin-top:12px;"><button id="simab-ok" style="padding:8px 16px;background:#e2e8f0;color:#475569;border:none;border-radius:8px;font-size:13px;font-weight:600;cursor:pointer;">Tutup</button></div>`; modal.querySelector('#simab-ok').onclick = () => { simabSedangLpt = false; overlay.remove(); }; simabSedangLpt = false; overlay = null; return; }
+        else if (hidup()) { modal.innerHTML = `<div style="background:#fef2f2;border:1px solid #fecaca;color:#b91c1c;border-radius:8px;padding:12px;font-size:13px;line-height:1.5;">Gagal mengirim LPT: ${escHtml(msg)}</div><div style="display:flex;justify-content:flex-end;margin-top:12px;"><button id="simab-ok" style="padding:8px 16px;background:#e2e8f0;color:#475569;border:none;border-radius:8px;font-size:13px;font-weight:600;cursor:pointer;">Tutup</button></div>`; const ovTutup = overlay; modal.querySelector('#simab-ok').onclick = () => { ovTutup.remove(); }; simabSedangLpt = false; overlay = null; return; }
     }
     selesai();
 }

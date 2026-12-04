@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "SiMAB Cek Kegiatan (Perjadin Nasional)",
-  "version": "1.2.1",
+  "version": "1.2.2",
   "description": "Cek tiap baris di satu.kemenkeu.go.id (Perjadin Nasional) apakah Nomor ST-nya sudah tercatat di SiMAB, kirim ST yang belum ada ke SiMAB, dan kirim dokumen LPT ke Google Drive.",
   "icons": {
     "16": "icons/icon-16.png",
