@@ -1,0 +1,65 @@
+/* Tampilan HP SiMAB — hanya aktif bila lebar layar <= 820px (HP, tablet tegak).
+   Di atas itu (laptop, tablet mendatar) tampilan lama tidak tersentuh sama sekali. */
+#mb-nav { display: none; }
+@media (max-width: 820px) {
+    html, body { height: 100dvh; }
+    body { flex-direction: column !important; height: 100dvh !important; }
+    main { flex: 1 1 0 !important; min-height: 0; width: 100%; }
+
+    /* ---------- bilah atas ---------- */
+    main > header { height: 52px !important; padding: 0 14px !important; gap: 8px; }
+    main > header > div { gap: 12px !important; }
+    #page-title { font-size: 16px !important; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+    #user-name, #user-name > span, main > header button[onclick^="openTahun"], main > header button[onclick^="logout"] { font-size: 0 !important; }
+    #user-name i { font-size: 20px !important; }
+    main > header button[onclick^="openTahun"] { padding: 6px 8px !important; }
+    main > header button[onclick^="openTahun"] i { font-size: 13px; }
+    #tahunAktifLabel { font-size: 12px; margin-left: 4px; }
+    main > header button[onclick^="logout"] i { font-size: 16px; }
+    #sakti-status, main > header button[onclick="bukaTema()"], main > header button[onclick="openSettings()"] { display: none !important; }
+    #notif-dropdown { position: fixed !important; left: 8px !important; right: 8px !important; top: 56px !important; width: auto !important; }
+
+    /* ---------- isi halaman ---------- */
+    #app { padding: 14px 14px calc(92px + env(safe-area-inset-bottom)) !important; overflow-x: hidden; }
+    input:not([type=checkbox]):not([type=radio]), select, textarea { font-size: 16px !important; }
+    .fixed.inset-0 { padding: 8px !important; }
+    .fixed.inset-0 > div { max-width: calc(100vw - 16px) !important; max-height: calc(100dvh - 16px); overflow: auto; }
+    #toastContainer { top: 8px !important; left: 8px; right: 8px; }
+
+    /* tabel -> kartu (kelas ditambah oleh js/mobile.js) */
+    table.mb-cards { display: block; width: 100% !important; min-width: 0 !important; border: 0; }
+    table.mb-cards thead { display: none; }
+    table.mb-cards tbody { display: flex; flex-direction: column; gap: 10px; }
+    table.mb-cards tr { display: block; background: #fff; border: 1px solid var(--divider); border-radius: 16px; padding: 8px 14px; box-shadow: 0 1px 6px rgba(15,60,70,.07); }
+    table.mb-cards td { display: flex; justify-content: space-between; align-items: flex-start; gap: 14px; padding: 6px 0 !important; border: 0 !important; width: auto !important; min-width: 0 !important; max-width: none !important; text-align: right !important; position: static !important; left: auto !important; word-break: break-word; }
+    table.mb-cards td::before { content: attr(data-label); flex: none; max-width: 38%; font-size: 11px; font-weight: 600; color: var(--label-secondary); text-align: left; padding-top: 2px; }
+    table.mb-cards td[data-label=""]::before { display: none; }
+    table.mb-cards td[colspan] { justify-content: center; text-align: center !important; }
+    table.mb-cards td:empty { display: none; }
+    .mb-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+
+    /* ---------- bilah bawah ---------- */
+    #mb-nav { display: flex; position: fixed; left: 0; right: 0; bottom: 0; z-index: 9400; box-sizing: border-box; height: calc(64px + env(safe-area-inset-bottom)); padding: 4px 6px env(safe-area-inset-bottom); background: rgba(255,255,255,.95); -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); border-top: 1px solid var(--divider); }
+    #mb-nav button { flex: 1; min-width: 0; border: 0; background: none; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; font-size: 11px; color: var(--label-secondary); font-family: inherit; }
+    #mb-nav button i { font-size: 19px; }
+    #mb-nav button.on { color: var(--ios-blue, #0071e3); font-weight: 600; }
+
+    /* ---------- menu "Lainnya": sidebar jadi lembar penuh ---------- */
+    aside { position: fixed !important; left: 0; right: 0; top: 0; bottom: calc(64px + env(safe-area-inset-bottom)); width: auto !important; z-index: 9300; overflow-y: auto; padding-top: env(safe-area-inset-top); background: var(--bg-app, #f5f5f7) !important; border-right: 0 !important; transform: translateY(100%); visibility: hidden; transition: transform .25s ease, visibility .25s; }
+    body.mb-menu aside { transform: none; visibility: visible; }
+    aside nav { overflow: visible !important; padding: 0 16px !important; }
+    aside .sb-isi, aside nav .space-y-0\.5 { display: grid !important; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-bottom: 8px; }
+    aside .sb-isi > *, aside nav .space-y-0\.5 > * { margin: 0 !important; }
+    aside .sb-head i { display: none; }
+    aside .sidebar-nav-btn:not(.hidden) { display: flex !important; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 6px; min-height: 76px; padding: 8px 4px; border-radius: 16px; background: rgba(255,255,255,.9); font-size: 12px; line-height: 1.25; }
+    aside .sidebar-nav-btn i { width: auto; font-size: 19px; }
+    aside .sidebar-nav-btn.is-active { background: var(--ios-blue, #0071e3); color: #fff; }
+    aside > div:last-child { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; padding: 8px 16px 16px !important; border-top: 0 !important; }
+
+    /* tombol melayang naik di atas bilah bawah */
+    #jw-fab { bottom: calc(76px + env(safe-area-inset-bottom)) !important; right: 14px !important; }
+    #wac-fab { bottom: calc(142px + env(safe-area-inset-bottom)) !important; right: 14px !important; }
+    #jw-panel { bottom: calc(72px + env(safe-area-inset-bottom)) !important; }
+    aside img { width: 32px !important; height: 32px !important; }
+    aside > div:first-child { padding: 16px 16px 10px !important; }
+}

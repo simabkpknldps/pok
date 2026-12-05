@@ -4,7 +4,13 @@
     <link rel="icon" type="image/png" href="icons/icon-192.png">
     <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <link rel="manifest" href="manifest.json">
+    <meta name="theme-color" content="#f5f5f7">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="default">
+    <meta name="apple-mobile-web-app-title" content="SiMAB">
     <title>🛡️SiMAB</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <script>
@@ -42,6 +48,7 @@
     <link rel="stylesheet" href="css/app.css?v=3">
     <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@400;600;700&family=Ubuntu:wght@400;500;700&display=swap">
     <link rel="stylesheet" href="css/tema.css?v=8">
+    <link rel="stylesheet" href="css/mobile.css?v=2">
     <script src="js/tema.js?v=4"></script>
 </head>
 <body class="flex h-screen overflow-hidden" style="background: var(--bg-app); color: var(--label); font-family: var(--sf);">
@@ -164,6 +171,7 @@
     <script src="js/kuitansi.js"></script>
     <script src="js/monitoring-heartbeat.js"></script>
     <script src="js/router.js?v=3"></script>
+    <script src="js/mobile.js?v=1"></script>
     <script>
         // Isi label "Tahun Anggaran <tahun>" di header begitu halaman dimuat.
         // Dipisah dari router.js supaya tidak tercampur logic navigasi

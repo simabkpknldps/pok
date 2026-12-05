@@ -12,7 +12,7 @@
  * biar service worker lama otomatis dibuang dan cache diisi ulang.
  */
 
-const CACHE_NAME = 'simab-shell-v2';
+const CACHE_NAME = 'simab-shell-v3';
 
 const APP_SHELL = [
   './',
