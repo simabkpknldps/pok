@@ -221,7 +221,10 @@
             if (tb) { klik(tb); await tunggu(800); f = temukan(/^Nilai\s*:?$/i, 'teks', dp) || f; }
         }
         if (kunci(f.inp)) { catat('  isian di dialog:'); daftar().forEach(catat); throw new Error('Isian Nilai masih terkunci (lihat daftar isian di atas).'); }
-        isiNilai(f.inp, String(job.jumlah)); await tunggu(400);
+        // Beberapa detail: SAKTI menjumlah Nilai antar-detail. Bila diisi lewat setter biasa, modelnya bertipe teks sehingga
+        // jumlah akun jadi gabungan teks (1.991.000 + 84.000 + 1.250.000 -> 1.991.000.840.001.250.000). Ketik per digit agar tipenya angka.
+        if (job.details && job.details.length > 1) await ketikAngka(f.inp, String(job.jumlah)); else isiNilai(f.inp, String(job.jumlah));
+        await tunggu(400);
         if (f.inp.value.replace(/\D/g, '') !== String(job.jumlah).replace(/\D/g, '')) throw new Error('Nilai tidak diterima (berisi: ' + f.inp.value + ').');
         const kd = temukan(/^Kode COA/i, 'teks', dp);
         if (kd && !kd.inp.value.trim()) catat('  ! PERHATIAN: Kode COA di Detail COA masih kosong (detail belum menempel)');
