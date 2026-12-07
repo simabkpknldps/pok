@@ -101,7 +101,33 @@ async function initPokPage() {
     const wd = document.getElementById('pok-sd-toggle');
     if (wd) commonRenderSumberToggle(wd, 'ALL', v => { window.pokSdFilter = v; renderPok(); });
     pokInjectHapusDataBtn();
+    pokInjectRefreshBtn();
     await loadPokData();
+}
+
+// Tombol "Refresh": muat ulang data POK/kegiatan/blokir terbaru dari database
+// tanpa memuat ulang halaman; baris yang sedang dibuka tetap terbuka.
+function pokInjectRefreshBtn() {
+    document.getElementById('pok-btnRefresh')?.remove();
+    const expandBtn = document.getElementById('toggleExpandBtn');
+    if (!expandBtn) return;
+    const btn = document.createElement('button');
+    btn.id = 'pok-btnRefresh';
+    btn.className = expandBtn.className; btn.style.height = '40px';
+    btn.style.marginRight = '8px';
+    btn.title = 'Muat ulang data POK terbaru';
+    btn.innerHTML = '<i class="fa-solid fa-rotate"></i> Refresh';
+    btn.onclick = async () => {
+        if (btn.disabled) return;
+        btn.disabled = true;
+        btn.innerHTML = '<i class="fa-solid fa-rotate fa-spin"></i> Memuat…';
+        try { await loadPokData(); } finally {
+            btn.disabled = false;
+            btn.innerHTML = '<i class="fa-solid fa-rotate"></i> Refresh';
+        }
+    };
+    const pertama = document.getElementById('pok-btnHapusData') || expandBtn;
+    pertama.parentNode.insertBefore(btn, pertama);
 }
 
 // Tombol "Hapus Data POK" -- HANYA utk admin kantor sendiri & superadmin
