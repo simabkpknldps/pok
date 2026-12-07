@@ -371,7 +371,7 @@
             await langkah('Simpan form utama & baca No. Perintah Bayar', simpanFormUtama);
             akhir = { ok: true, nomor: (self.__skHasil || {}).nomor, spby: (self.__skHasil || {}).spby };
             catat('\n■ Selesai (' + Math.round((Date.now() - mulai) / 1000) + ' dtk). Perintah bayar perjalanan dinas tersimpan di SAKTI.');
-        } catch (e) { akhir = { ok: false, pesan: e.message }; catat('\n■ BERHENTI: ' + e.message); }
+        } catch (e) { akhir = { ok: false, pesan: e.message }; catat('\n■ BERHENTI (ekstensi v' + (chrome.runtime.getManifest ? chrome.runtime.getManifest().version : '?') + '): ' + e.message); }
         return log.join('\n');
     }
 
@@ -623,7 +623,7 @@
             await isiAktifitasDetail(job, langkah, false);
             catat('\n■ Berhenti di Nilai (' + Math.round((Date.now() - mulai) / 1000) + ' dtk). Klik Lanjutkan (resume) untuk Simpan detail & akun, atau Batal untuk membuang.');
             akhir = { ok: true };
-        } catch (e) { akhir = { ok: false, pesan: e.message }; catat('\n■ BERHENTI: ' + e.message); }
+        } catch (e) { akhir = { ok: false, pesan: e.message }; catat('\n■ BERHENTI (ekstensi v' + (chrome.runtime.getManifest ? chrome.runtime.getManifest().version : '?') + '): ' + e.message); }
         return log.join('\n');
     }
 
@@ -713,6 +713,15 @@
                     job.__jumlahAkunAneh = true;
                     catat('  ! Kolom Jumlah akun menampilkan ' + jml.inp.value + ' (bukan ' + job.jumlahTotal + '). Dianggap salah hitung tampilan SAKTI; diverifikasi lewat Jumlah Total Belanja setelah Simpan akun.');
                 }
+                if (jml && job.jumlahTotal && Number(jml.inp.value.replace(/\D/g, '')) !== Number(job.jumlahTotal)) {
+                    const lama = jml.inp.value;
+                    const target = String(job.jumlahTotal);
+                    try { jml.inp.removeAttribute('readonly'); } catch (e) {}
+                    isiNilai(jml.inp, target); await tunggu(400);
+                    if (Number(jml.inp.value.replace(/\D/g, '')) !== Number(job.jumlahTotal)) { try { await ketikAngka(jml.inp, target); } catch (e) {} await tunggu(400); }
+                    catat('  Koreksi kolom Jumlah akun: ' + lama + ' -> ' + jml.inp.value);
+                    if (Number(jml.inp.value.replace(/\D/g, '')) !== Number(job.jumlahTotal)) throw new Error('Kolom Jumlah akun tidak bisa dikoreksi ke ' + job.jumlahTotal + ' (tampil: ' + jml.inp.value + '). Berhenti; kirim log dari awal.');
+                }
                 const b = simpanDi(da); if (!b) throw new Error('Tombol Simpan akun tidak ditemukan.');
                 klik(b); await tunggu(2000);
                 return dialogDengan(/Input\/Ubah Akun Belanja/i) ? 'dialog akun masih terbuka' : 'dialog akun tertutup';
@@ -722,7 +731,7 @@
             await langkah('Simpan form utama & baca No. Perintah Bayar', simpanFormUtama);
             akhir = { ok: true, nomor: (self.__skHasil || {}).nomor, spby: (self.__skHasil || {}).spby };
             catat('\n■ Selesai (' + Math.round((Date.now() - mulai) / 1000) + ' dtk). Form utama tersimpan di SAKTI. Hapus data uji lewat tombol Hapus di SAKTI bila perlu.');
-        } catch (e) { akhir = { ok: false, pesan: e.message }; catat('\n■ BERHENTI: ' + e.message); }
+        } catch (e) { akhir = { ok: false, pesan: e.message }; catat('\n■ BERHENTI (ekstensi v' + (chrome.runtime.getManifest ? chrome.runtime.getManifest().version : '?') + '): ' + e.message); }
         return log.join('\n');
     }
 
@@ -836,7 +845,7 @@
                 return 'tersimpan';
             });
             akhir = { ok: true, pesan: 'Wajib Pajak terdaftar' };
-        } catch (e) { akhir = { ok: false, pesan: e.message }; catat('\n■ BERHENTI: ' + e.message); }
+        } catch (e) { akhir = { ok: false, pesan: e.message }; catat('\n■ BERHENTI (ekstensi v' + (chrome.runtime.getManifest ? chrome.runtime.getManifest().version : '?') + '): ' + e.message); }
         return log.join('\n');
     }
 
@@ -894,7 +903,7 @@
             await langkah('Simpan form utama & baca No. Perintah Bayar', simpanFormUtama);
             akhir = { ok: true, nomor: (self.__skHasil || {}).nomor, spby: (self.__skHasil || {}).spby };
             catat('\n■ Selesai (' + Math.round((Date.now() - mulai) / 1000) + ' dtk). Perintah bayar (BAST) tersimpan di SAKTI.');
-        } catch (e) { akhir = { ok: false, pesan: e.message }; catat('\n■ BERHENTI: ' + e.message); }
+        } catch (e) { akhir = { ok: false, pesan: e.message }; catat('\n■ BERHENTI (ekstensi v' + (chrome.runtime.getManifest ? chrome.runtime.getManifest().version : '?') + '): ' + e.message); }
         return log.join('\n');
     }
     // Lanjutkan setelah RAGU di Lampiran BAST: baris sudah dipilih manual; periksa total, isi Uraian.
@@ -910,7 +919,7 @@
             isiNilai(t, job.uraian); await tunggu(400);
             await isiPotongan(job, langkah);
             akhir = { ok: true };
-        } catch (e) { akhir = { ok: false, pesan: e.message }; catat('\n■ BERHENTI: ' + e.message); }
+        } catch (e) { akhir = { ok: false, pesan: e.message }; catat('\n■ BERHENTI (ekstensi v' + (chrome.runtime.getManifest ? chrome.runtime.getManifest().version : '?') + '): ' + e.message); }
         return log.join('\n');
     }
     const RAGU = /RAGU|Wajib Pajak masih cocok|Tidak ada Wajib Pajak|Tidak ada baris yang cocok/i;
