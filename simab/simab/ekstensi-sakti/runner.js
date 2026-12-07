@@ -695,6 +695,7 @@
             {
                 const dp = dialogDengan(/Pendetailan COA/i);
                 if (dp) await langkah('Tutup dialog Pendetailan', async () => {
+                    { const m = bersih(dp.textContent, 3000).match(/Jumlah\s*:\s*([\d.,]+)/i); catat('  Jumlah di bawah tabel Pendetailan: ' + (m ? m[1] : '?') + ' (SiMAB: ' + job.jumlahTotal + ')'); }
                     const x = [...dp.querySelectorAll('button')].filter(terlihat).find(b => /^\s*Keluar\s*$/i.test(b.textContent));
                     if (!x) throw new Error('Tombol Keluar di dialog Pendetailan tidak ditemukan.');
                     klik(x); await tunggu(1000); return 'ditutup';
