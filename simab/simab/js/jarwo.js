@@ -97,7 +97,7 @@
       <div id="jw-prev" style="display:none;gap:6px;padding:6px 8px 0;flex-wrap:wrap;border-top:1px solid #e5e5ea"></div>
       <div id="jw-foot"><button id="jw-att" title="Unggah foto/PDF"><i class="fa-solid fa-paperclip"></i></button>
       <textarea id="jw-in" rows="1" placeholder="Tanya Jarwo, unggah dokumen, atau tempel gambar (Ctrl+V)..."></textarea><button id="jw-send"><i class="fa-solid fa-paper-plane"></i></button>
-      <input type="file" id="jw-file" accept="image/*,application/pdf" style="display:none"></div>`;
+      <input type="file" id="jw-file" accept="image/*,application/pdf" multiple style="display:none"></div>`;
     document.body.append(fab, panel);
     list = panel.querySelector('#jw-list'); input = panel.querySelector('#jw-in');
     const sapa = MOBILE ? 'Halo, saya Jarwo 👋 Tanya apa saja soal anggaran/kegiatan, atau ketuk ikon klip untuk memotret/memilih foto kuitansi, nota, atau bukti bayar. Nanti saya isikan drafnya untuk Anda cek dan simpan.' : null;
@@ -123,7 +123,7 @@
     input.onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); } };
     const f = panel.querySelector('#jw-file');
     panel.querySelector('#jw-att').onclick = () => f.click();
-    f.onchange = () => { if (f.files[0]) upload(f.files[0]); f.value = ''; };
+    f.onchange = async () => { const fl = Array.from(f.files || []); f.value = ''; if (fl.length) await uploadBanyak(fl); };
   }
 
   // ---------- gambar yang ditempel ke chat ----------
@@ -148,7 +148,7 @@
   async function send() {
     const t = input.value.trim(); if (busy) return;
     if (!t && lampir.length) {            // gambar tanpa teks -> baca sebagai dokumen (alur rekam lama)
-      const f = lampir[0].file; kosongkanLampiran(); upload(f); return;
+      const fl = lampir.map(g => g.file); kosongkanLampiran(); uploadBanyak(fl); return;
     }
     if (!t) return;
     const imgs = lampir.map(g => ({ mime: g.mime, data: g.data }));
@@ -238,10 +238,21 @@
     return await new Promise(r => c.toBlob(b => r(new File([b], 'foto.jpg', { type: 'image/jpeg' })), 'image/jpeg', 0.85));
   }
 
-  async function upload(file) {
+  // Beberapa file/foto sekaligus: digabung jadi satu PDF dulu, lalu dibaca dan direkam sebagai satu dokumen.
+  async function uploadBanyak(files) {
+    if (files.length === 1) return upload(files[0]);
+    if (busy) return;
+    if (!window.kuitansiGabung) { bubble('Penggabung PDF belum siap, muat ulang halaman.', 'a'); return; }
+    bubble('📎 ' + files.length + ' file: ' + files.map(f => esc(f.name)).join(', '), 'u');
+    const w = bubble('Menggabungkan ' + files.length + ' file jadi satu PDF…', 'a');
+    try { const pdf = await window.kuitansiGabung(files); w.remove(); await upload(pdf, true); }
+    catch (e) { w.textContent = 'Gagal menggabungkan: ' + e.message; }
+  }
+
+  async function upload(file, tanpaGema) {
     if (busy) return;
     if (file.size > 10 * 1024 * 1024) { bubble('File terlalu besar (maks 10 MB).', 'a'); return; }
-    bubble('📎 ' + esc(file.name), 'u'); busy = true; const w = bubble('Membaca dokumen…', 'a');
+    if (!tanpaGema) bubble('📎 ' + esc(file.name), 'u'); busy = true; const w = bubble('Membaca dokumen…', 'a');
     try {
       const f = await shrink(file);
       const r = await call({ mode: 'extract', file: { mime: f.type, data: await toB64(f) }, hint: MOBILE ? 'kuitansi' : input.value.trim() });
