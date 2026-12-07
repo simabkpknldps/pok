@@ -1978,12 +1978,14 @@ function kgWireDokSlot(opts) {
     btnUpload.onclick = () => fileInput.click();
 
     fileInput.onchange = async function () {
-        let file = this.files[0];
-        if (!file) return;
+        const pilih = Array.from(this.files || []);
+        if (!pilih.length) return;
+        let file;
 
-        // Foto (JPG/PNG) otomatis diubah jadi PDF; PDF dipakai apa adanya.
-        try { file = await window.kuitansiSiapkan(file); }
-        catch (err) { alert(err.message || 'File tidak bisa dipakai.'); this.value = ''; return; }
+        // Foto (JPG/PNG) otomatis diubah jadi PDF; beberapa file digabung jadi satu PDF.
+        if (pilih.length > 1) { statusEl.textContent = 'Menggabungkan ' + pilih.length + ' file jadi satu PDF...'; statusEl.className = 'text-center text-xs text-sky-600 min-h-[16px]'; }
+        try { file = await window.kuitansiGabung(pilih); }
+        catch (err) { statusEl.textContent = ''; alert(err.message || 'File tidak bisa dipakai.'); this.value = ''; return; }
 
         statusEl.textContent = 'Mengupload dokumen...';
         statusEl.className = 'text-center text-xs text-sky-600 min-h-[16px]';
@@ -2123,7 +2125,7 @@ function kgShowDokumenPopup(tr) {
                     class="flex-1 px-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
                 <button id="${prefix}LinkSimpan" type="button" class="px-3 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium rounded-lg">Simpan</button>
             </div>` : ''}
-            <input id="${prefix}FileInput" type="file" accept="application/pdf,.pdf,image/*" class="hidden">
+            <input id="${prefix}FileInput" type="file" accept="application/pdf,.pdf,image/*" multiple class="hidden">
             <div id="${prefix}Status" class="text-center text-xs text-slate-400 min-h-[16px] mt-1"></div>
             ${readOnly ? `<p class="text-[11px] text-slate-400 italic text-center mt-1.5">Kegiatan sudah diproses lebih lanjut — hanya bisa melihat dokumen.</p>` : ''}
         </div>

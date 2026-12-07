@@ -70,6 +70,46 @@
         return res.link;
     }
 
+    // ---- Banyak file (foto dan/atau PDF) -> satu PDF, berurutan sesuai pilihan ----
+    let pdfLibMuat = null;
+    function muatPdfLib() {
+        if (window.PDFLib) return Promise.resolve(window.PDFLib);
+        if (!pdfLibMuat) pdfLibMuat = new Promise((ok, gagal) => {
+            const sc = document.createElement('script');
+            sc.src = 'https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js';
+            sc.onload = () => window.PDFLib ? ok(window.PDFLib) : gagal(new Error('Pustaka penggabung PDF gagal dimuat.'));
+            sc.onerror = () => { pdfLibMuat = null; gagal(new Error('Pustaka penggabung PDF tidak bisa diunduh. Periksa koneksi internet.')); };
+            document.head.appendChild(sc);
+        });
+        return pdfLibMuat;
+    }
+
+    async function kuitansiGabung(files) {
+        files = Array.from(files || []).filter(Boolean);
+        if (!files.length) throw new Error('Tidak ada file.');
+        if (files.length === 1) return kuitansiSiapkan(files[0]);
+        const sebagian = [];
+        for (const f of files) {
+            if (adalahPdf(f)) sebagian.push(f);
+            else if (adalahFoto(f)) { if (!window.muatJsPdf) throw new Error('Pustaka pembuat PDF belum siap, muat ulang halaman.'); sebagian.push(await fotoKePdf(f)); }
+            else throw new Error('"' + (f.name || 'file') + '" bukan foto (JPG/PNG) atau PDF.');
+        }
+        const { PDFDocument } = await muatPdfLib();
+        const hasil = await PDFDocument.create();
+        for (const f of sebagian) {
+            let src;
+            try { src = await PDFDocument.load(await f.arrayBuffer(), { ignoreEncryption: true }); }
+            catch (e) { throw new Error('PDF "' + (f.name || '') + '" tidak bisa dibaca/digabung (mungkin rusak atau terkunci).'); }
+            (await hasil.copyPages(src, src.getPageIndices())).forEach(pg => hasil.addPage(pg));
+        }
+        const bytes = await hasil.save();
+        const nama = (files[0].name || 'dokumen').replace(/\.[^.]+$/, '') + '-gabungan.pdf';
+        const out = new File([bytes], nama, { type: 'application/pdf' });
+        if (out.size > MAKS_MB * 1024 * 1024) throw new Error('Hasil gabungan ' + (out.size / 1048576).toFixed(1) + ' MB, melebihi batas ' + MAKS_MB + ' MB. Kurangi jumlah/ukuran file.');
+        return out;
+    }
+
+    window.kuitansiGabung = kuitansiGabung;
     window.kuitansiSiapkan = kuitansiSiapkan;
     window.kuitansiUnggah = kuitansiUnggah;
 })();
