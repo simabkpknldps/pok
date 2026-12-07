@@ -607,7 +607,13 @@
             if (job.bast) {
                 await pilihBast(job, langkah);
                 await stepUraian();
-                await isiPotongan(job, langkah);
+                if (job.__jumlahAkunAneh) await langkah('Periksa Jumlah Total Belanja setelah Simpan akun', async () => {
+                await sampai(() => { const t = jmlTotal(); return t && /[1-9]/.test(t); }, 10000, 400);
+                const t = jmlTotal();
+                if (job.jumlahTotal && t !== String(job.jumlahTotal)) throw new Error('Jumlah Total Belanja SAKTI (' + t + ') tidak sama dengan SiMAB (' + job.jumlahTotal + ') setelah akun disimpan. Berhenti SEBELUM Simpan form utama; periksa tabel detail akun di SAKTI.');
+                return 'Jumlah Total Belanja ' + t + ' = SiMAB';
+            });
+            await isiPotongan(job, langkah);
                 akhir = { ok: true }; catat('\n■ Form BAST terisi (' + Math.round((Date.now() - mulai) / 1000) + ' dtk). Berikutnya Simpan form utama.');
                 return log.join('\n');
             }
@@ -697,7 +703,12 @@
                 const jml = temukan(/^Jumlah/i, 'teks', da);
                 catat('  Jumlah akun: ' + (jml ? jml.inp.value : '?'));
                 if (jml && !jml.inp.value.replace(/\D/g, '').replace(/^0+$/, '')) throw new Error('Jumlah akun masih 0: detail belum tersimpan. Berhenti.');
-                if (jml && jmlDetail > 1 && job.jumlahTotal && Number(jml.inp.value.replace(/\D/g, '')) !== Number(job.jumlahTotal)) throw new Error('Jumlah akun di SAKTI (' + jml.inp.value + ') tidak sama dengan total detail di SiMAB (' + job.jumlahTotal + '). Berhenti; periksa tabel Pendetailan.');
+                if (jml && jmlDetail > 1 && job.jumlahTotal && Number(jml.inp.value.replace(/\D/g, '')) !== Number(job.jumlahTotal)) {
+                    // Kolom Jumlah di dialog ini hanya tampilan: SAKTI kadang menjumlah detail sebagai teks (muncul angka raksasa).
+                    // Jangan berhenti di sini; angka sebenarnya diperiksa lewat Jumlah Total Belanja setelah akun tersimpan.
+                    job.__jumlahAkunAneh = true;
+                    catat('  ! Kolom Jumlah akun menampilkan ' + jml.inp.value + ' (bukan ' + job.jumlahTotal + '). Dianggap salah hitung tampilan SAKTI; diverifikasi lewat Jumlah Total Belanja setelah Simpan akun.');
+                }
                 const b = simpanDi(da); if (!b) throw new Error('Tombol Simpan akun tidak ditemukan.');
                 klik(b); await tunggu(2000);
                 return dialogDengan(/Input\/Ubah Akun Belanja/i) ? 'dialog akun masih terbuka' : 'dialog akun tertutup';
