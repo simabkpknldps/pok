@@ -147,6 +147,7 @@ async function adPasang(slug) {
         let ada = false; for await (const _ of dir.values()) { ada = true; break; }
         if (ada && !confirm('Folder tidak kosong. Berkas add-on akan menimpa berkas yang namanya sama. Lanjutkan?')) return;
         const z = await adBacaZip(await adUnduhBuf(a));
+        prog('Menulis berkas ke folder add-on…');
         await adTulis(dir, z.files); await adSimpanHandle(slug, dir);
         try { localStorage.setItem(adKunciVer(slug), a.versi); } catch (e) { }
         adGambar(); adPetunjukPasang(a, dir.name);
@@ -163,19 +164,24 @@ async function adPerbarui(slug) {
             alert('Pilih folder tempat add-on ini dipasang (folder yang dulu Anda pilih saat memasang).');
             try { dir = await window.showDirectoryPicker({ id: 'simab-' + slug, mode: 'readwrite' }); } catch (e) { return; }
         }
+        adModal(`<div style="text-align:center;padding:12px 0"><div style="width:42px;height:42px;margin:0 auto 14px;border:4px solid #e5e5ea;border-top-color:#0071e3;border-radius:50%;animation:adputar .8s linear infinite"></div><style>@keyframes adputar{to{transform:rotate(360deg)}}</style><h3 style="font-size:17px;font-weight:700;margin-bottom:6px">Memperbarui add-on…</h3><p id="ad-prog" style="font-size:13px;color:#6e6e73">Mengunduh berkas v${adEsc(a.versi)}. Jangan tutup halaman ini.</p></div>`);
+        const prog = (t) => { const e = document.getElementById('ad-prog'); if (e) e.textContent = t; };
         const z = await adBacaZip(await adUnduhBuf(a));
-        try { const mf = await (await (await dir.getFileHandle('manifest.json')).getFile()).text(); if (JSON.parse(mf).name !== z.manifest.name && !confirm('Folder ini berisi add-on lain ("' + JSON.parse(mf).name + '"). Tetap timpa?')) return; } catch (e) { if (!confirm('Folder ini belum berisi add-on. Tetap tulis berkas ke sini?')) return; }
+        try { const mf = await (await (await dir.getFileHandle('manifest.json')).getFile()).text(); if (JSON.parse(mf).name !== z.manifest.name && !confirm('Folder ini berisi add-on lain ("' + JSON.parse(mf).name + '"). Tetap timpa?')) { adTutupModal(); return; } } catch (e) { if (!confirm('Folder ini belum berisi add-on. Tetap tulis berkas ke sini?')) return; }
         await adTulis(dir, z.files); await adSimpanHandle(slug, dir);
         try { localStorage.setItem(adKunciVer(slug), a.versi); } catch (e) { }
         let otomatis = false;
         if (slug === 'sakti' && window.saktiVersi) { window.postMessage({ simabCmd: 'reload-ekstensi', reqId: 'rl' + Date.now() }, location.origin); otomatis = true; }
         adGambar();
         const b = adBrowser();
-        adModal(`<h3 style="font-size:18px;font-weight:700;margin-bottom:6px">Berkas add-on diperbarui ke v${adEsc(a.versi)}</h3>
-            <p style="font-size:13px;color:#3a3a3c">${otomatis ? 'Ekstensi dimuat ulang otomatis. ' : `Satu langkah lagi: buka <b>${b.url}</b> lalu klik <b>Reload</b> pada kartu add-on ini. `}Setelah itu muat ulang (F5) tab yang memakai add-on ini${slug === 'sakti' ? ' (tab SiMAB dan tab SAKTI)' : ''}.</p>
-            <div style="text-align:right;margin-top:16px"><button class="ad-btn utama" onclick="adTutupModal()">Mengerti</button></div>`);
+        const sakti = slug === 'sakti';
+        adModal(`<div style="text-align:center"><div style="width:46px;height:46px;margin:0 auto 12px;border-radius:50%;background:#e9f9ee;color:#248a3d;display:flex;align-items:center;justify-content:center;font-size:22px"><i class="fa-solid fa-check"></i></div>
+            <h3 style="font-size:18px;font-weight:700;margin-bottom:6px">Add-on diperbarui ke v${adEsc(a.versi)}</h3>
+            <p style="font-size:13px;color:#3a3a3c;line-height:1.55;text-align:left">${otomatis ? 'Ekstensi sudah dimuat ulang otomatis.' : `Satu langkah lagi: buka <b>${b.url}</b> lalu klik <b>Reload</b> pada kartu add-on ini.`}
+            Tekan <b>OK</b> untuk memuat ulang halaman SiMAB${sakti ? ', lalu muat ulang (F5) juga tab SAKTI yang sedang terbuka' : ''} supaya versi baru dipakai.</p></div>
+            <div style="text-align:center;margin-top:16px"><button class="ad-btn utama" onclick="location.reload()">OK, muat ulang halaman</button></div>`);
         adCekUpdate();
-    } catch (e) { alert('Gagal memperbarui: ' + (e.message || e)); }
+    } catch (e) { adTutupModal(); alert('Gagal memperbarui: ' + (e.message || e)); }
 }
 
 async function adUnduh(slug) {
