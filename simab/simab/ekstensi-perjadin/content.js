@@ -298,8 +298,8 @@ function runPendingChecks() {
                 setStatusCell(td, 'notfound');
             } else if (info.lptUpdated) {
                 setStatusCell(td, 'found-lpt');
-                // Pengambilan LPT otomatis DIMATIKAN (permintaan pengguna): LPT dikirim lewat tombol "Kirim LPT" pada baris.
-                // Untuk menyalakan lagi: panggil simabAntrikanLptOtomatis(td) di sini bila td.dataset.adaLptLink !== '1' dan td.dataset.kolomLpt !== '0'.
+                // Status baru saja berubah jadi LPT karena laporan tersedia -> dokumennya ikut dikirim otomatis.
+                if (td.dataset.adaLptLink !== '1' && td.dataset.kolomLpt !== '0' && typeof simabAntrikanLptOtomatis === 'function') simabAntrikanLptOtomatis(td);
             } else {
                 setStatusCell(td, 'found');
             }
