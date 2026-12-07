@@ -713,18 +713,26 @@
                     job.__jumlahAkunAneh = true;
                     catat('  ! Kolom Jumlah akun menampilkan ' + jml.inp.value + ' (bukan ' + job.jumlahTotal + '). Dianggap salah hitung tampilan SAKTI; diverifikasi lewat Jumlah Total Belanja setelah Simpan akun.');
                 }
-                if (jml && job.jumlahTotal && Number(jml.inp.value.replace(/\D/g, '')) !== Number(job.jumlahTotal)) {
+                if (jml && job.jumlahTotal && jmlDetail > 1) {
+                    // Tampilan kolom bisa sudah benar tetapi model SAKTI masih berisi hasil penjumlahan teks (grid menampilkan angka raksasa).
+                    // Karena itu SELALU diketik ulang dengan peristiwa papan ketik, bukan hanya diisi lewat setter.
                     const lama = jml.inp.value;
-                    const target = String(job.jumlahTotal);
-                    try { jml.inp.removeAttribute('readonly'); } catch (e) {}
-                    isiNilai(jml.inp, target); await tunggu(400);
-                    if (Number(jml.inp.value.replace(/\D/g, '')) !== Number(job.jumlahTotal)) { try { await ketikAngka(jml.inp, target); } catch (e) {} await tunggu(400); }
-                    catat('  Koreksi kolom Jumlah akun: ' + lama + ' -> ' + jml.inp.value);
+                    try { jml.inp.removeAttribute('readonly'); jml.inp.removeAttribute('disabled'); } catch (e) {}
+                    await ketikAngka(jml.inp, String(job.jumlahTotal));
+                    catat('  Ketik ulang kolom Jumlah akun: ' + lama + ' -> ' + jml.inp.value);
                     if (Number(jml.inp.value.replace(/\D/g, '')) !== Number(job.jumlahTotal)) throw new Error('Kolom Jumlah akun tidak bisa dikoreksi ke ' + job.jumlahTotal + ' (tampil: ' + jml.inp.value + '). Berhenti; kirim log dari awal.');
                 }
                 const b = simpanDi(da); if (!b) throw new Error('Tombol Simpan akun tidak ditemukan.');
                 klik(b); await tunggu(2000);
-                return dialogDengan(/Input\/Ubah Akun Belanja/i) ? 'dialog akun masih terbuka' : 'dialog akun tertutup';
+                const masihTerbuka = dialogDengan(/Input\/Ubah Akun Belanja/i);
+                if (jmlDetail > 1 && job.jumlahTotal && !masihTerbuka) {
+                    await tunggu(600);
+                    const sel = [...document.querySelectorAll('td')].filter(terlihat).map(td => bersih(td.textContent, 40)).filter(t => /^\d{1,3}(\.\d{3})+$/.test(t));
+                    catat('  Jumlah di tabel Detail Akun Belanja: ' + (sel.join(' | ') || '?'));
+                    const salah = sel.find(t => Number(t.replace(/\D/g, '')) !== Number(job.jumlahTotal) && t.replace(/\D/g, '').length > String(job.jumlahTotal).length + 2);
+                    if (salah) throw new Error('SAKTI menyimpan Jumlah akun ' + salah + ' (seharusnya ' + job.jumlahTotal + '). Berhenti sebelum Simpan form utama; hapus draf lalu kirim log dari awal.');
+                }
+                return masihTerbuka ? 'dialog akun masih terbuka' : 'dialog akun tertutup';
             });
             await isiPotongan(job, langkah);
             if (job.simpanAkhir === false) { akhir = { ok: true }; catat('\n■ Selesai (simpanAkhir=false): Simpan form utama TIDAK ditekan.'); return log.join('\n'); }
