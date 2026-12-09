@@ -50,19 +50,37 @@
         if (!kand.length) kand = semua;
         return { kand, total: semua.length };
     }
-    function pasangKeSakti(file) {
-        const { kand, total } = cariInputBerkas();
+    const tungguMs = (ms) => new Promise(r => setTimeout(r, ms));
+    async function pasangKeSakti(file) {
+        let { kand } = cariInputBerkas();
+        if (!kand.length) {        // form belum dalam mode Rekam: tombol unggah di bagian bawah form baru muncul setelah Rekam
+            const rekam = [...document.querySelectorAll('button')].filter(terlihat).find(b => !b.closest('.ui-dialog') && !b.closest('#sk-mn') && /^\s*Rekam\s*$/i.test(b.textContent) && !b.disabled);
+            if (rekam) { rekam.click(); for (let i = 0; i < 10 && !kand.length; i++) { await tungguMs(400); kand = cariInputBerkas().kand; } }
+        }
+        return pasangKe(file, cariInputBerkas());
+    }
+    function pasangKe(file, c) {
+        const { kand, total } = c;
         if (!kand.length) {
             const petunjuk = [...document.querySelectorAll('button, a, span, li, label')].filter(e => terlihat(e) && !e.closest('#sk-mn') && !e.querySelector('button, a') && /unggah|upload|lampiran|dokumen|berkas|file/i.test(bersih(e.textContent, 40)))
                 .map(e => bersih(e.textContent, 30)).filter((t, i, a) => t && a.indexOf(t) === i).slice(0, 8);
-            throw new Error('Kolom unggah dokumen SAKTI tidak ditemukan di halaman ini. Buka dulu dialog/halaman unggah dokumennya, lalu ulangi.' + (petunjuk.length ? ' Yang terlihat di halaman ini terkait dokumen: ' + petunjuk.join(' | ') + '.' : ' Tidak ada tombol/tab terkait dokumen di halaman ini.'));
+            throw new Error('Kolom unggah dokumen SAKTI tidak ditemukan. Pastikan form dalam mode Rekam, lalu ulangi.' + (petunjuk.length ? ' Terkait dokumen di halaman ini: ' + petunjuk.join(' | ') + '.' : ' Tidak ada tombol/tab terkait dokumen di halaman ini.'));
         }
         if (kand.length > 1) throw new Error(kand.length + ' kolom unggah ditemukan (dari ' + total + '); tidak bisa dipastikan mana yang benar. Buka dialog unggah yang dimaksud saja, lalu ulangi.');
         const inp = kand[0], dt = new DataTransfer(); dt.items.add(file);
-        if (inp.multiple === false) { /* satu berkas: sudah satu PDF */ }
         inp.files = dt.files;
         inp.dispatchEvent(new Event('input', { bubbles: true })); inp.dispatchEvent(new Event('change', { bubbles: true }));
         return 'berkas dipasang ke kolom unggah (' + (inp.accept || 'semua jenis') + ')';
     }
-    self.__skKuitansi = { gabung, pasangKeSakti, cariInputBerkas };
+    // Setelah berkas dipasang, SAKTI memunculkan popup baru: tunggu lalu catat strukturnya (untuk pengisian otomatis tahap berikut).
+    async function tungguPopupBaru(sebelum, ms) {
+        const t0 = Date.now();
+        while (Date.now() - t0 < (ms || 15000)) {
+            const dlg = [...document.querySelectorAll('.ui-dialog')].filter(terlihat).filter(d => !sebelum.includes(d));
+            if (dlg.length) { await tungguMs(1200); return dlg[dlg.length - 1]; }
+            await tungguMs(400);
+        }
+        return null;
+    }
+    self.__skKuitansi = { gabung, pasangKeSakti, cariInputBerkas, tungguPopupBaru };
 })();
