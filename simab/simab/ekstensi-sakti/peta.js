@@ -84,20 +84,29 @@
     }
     async function bacaOpsi(el) { const o = await opsiDd(el); klik(o.kotak); await tunggu(300); return o.teks.filter(t => t && !/^--/.test(t)); }
 
-    async function petakanAkunDiForm(konteks, hasil, tahun, satker) {
+    const ringkasForm = () => ['Sumber Dana', 'Program', 'Aktifitas', '^KRO$', '^Lokasi$'].map(n => { const e = cariDd(new RegExp(n, 'i')); return n.replace(/[\^$]/g, '') + '=' + (e ? ddLabel(e).slice(0, 32) + (ddMati(e) ? ' [nonaktif]' : '') : '(tidak ada)'); }).join(' | ');
+    async function bukaDialogAkun() {
         let da = dialogDengan(/Input\/Ubah Akun Belanja/i);
-        if (!da) {
-            const tb = [...document.querySelectorAll('button')].filter(b => terlihat(b) && !b.closest('.ui-dialog') && /^\s*Tambah\s*$/i.test(b.textContent))
-                .map(b => ({ b, y: b.getBoundingClientRect().top })).sort((p, q) => p.y - q.y)[0];
-            if (!tb) throw new Error('Tombol Tambah (Detail Akun Belanja) tidak ditemukan.');
-            if (tb.b.disabled) throw new Error('Tombol Tambah masih nonaktif (Aktifitas/KRO/Lokasi belum lengkap).');
-            klik(tb.b); da = await sampai(() => dialogDengan(/Input\/Ubah Akun Belanja/i), 6000);
-            if (!da) throw new Error('Dialog Input/Ubah Akun Belanja tidak terbuka.');
-            await tunggu(800);
+        if (da) return da;
+        const tb = [...document.querySelectorAll('button')].filter(b => terlihat(b) && !b.closest('.ui-dialog') && /^\s*Tambah\s*$/i.test(b.textContent))
+            .map(b => ({ b, y: b.getBoundingClientRect().top })).sort((p, q) => p.y - q.y)[0];
+        if (!tb) throw new Error('Tombol Tambah (Detail Akun Belanja) tidak ditemukan.');
+        if (tb.b.disabled) throw new Error('Tombol Tambah masih nonaktif (Aktifitas/KRO/Lokasi belum lengkap).');
+        klik(tb.b); da = await sampai(() => dialogDengan(/Input\/Ubah Akun Belanja/i), 6000);
+        if (!da) throw new Error('Dialog Input/Ubah Akun Belanja tidak terbuka.');
+        await tunggu(800);
+        return da;
+    }
+    async function petakanAkunDiForm(konteks, hasil, tahun, satker) {
+        let da = await bukaDialogAkun(), daftar = [];
+        for (let coba = 0; coba < 3; coba++) {
+            const dd = da.querySelector('p-dropdown'); if (!dd) throw new Error('Dropdown Akun tidak ditemukan di dialog.');
+            daftar = (await bacaOpsi(dd)).filter(t => /^\d{6}/.test(t));
+            if (daftar.length) break;
+            catat('  akun kosong (percobaan ' + (coba + 1) + '); form: ' + ringkasForm());
+            await tekan(da, /^Batal$/i); await tunggu(1500);
+            da = await bukaDialogAkun();
         }
-        const dd = da.querySelector('p-dropdown'); if (!dd) throw new Error('Dropdown Akun tidak ditemukan di dialog.');
-        let daftar = (await bacaOpsi(dd)).filter(t => /^\d{6}/.test(t));
-        if (!daftar.length) { await tunggu(1800); daftar = (await bacaOpsi(da.querySelector('p-dropdown'))).filter(t => /^\d{6}/.test(t)); }
         catat('  ' + daftar.length + ' akun: ' + daftar.slice(0, 6).map(t => t.slice(0, 6)).join(', ') + (daftar.length > 6 ? ', …' : ''));
         let n = 0;
         for (const akun of daftar) {
@@ -200,9 +209,13 @@
                 for (const k of kroList) {
                     try {
                         await pilihOpsi(cariDd(/^KRO$/i), k);
-                        const lok = cariDd(/^Lokasi$/i);
-                        if (lok && !ddMati(lok) && !/\d/.test(ddLabel(lok))) { const lo = await bacaOpsi(lok); if (lo.length) await pilihOpsi(cariDd(/^Lokasi$/i), lo[0]); }
-                        catat(' ▶ KRO ' + k.slice(0, 50));
+                        for (let t = 0; t < 3; t++) {
+                            await sampai(() => { const l = cariDd(/^Lokasi$/i); return l && !ddMati(l); }, 4000);
+                            const lok = cariDd(/^Lokasi$/i);
+                            if (!lok || ddMati(lok) || /\d/.test(ddLabel(lok))) break;
+                            const lo = await bacaOpsi(lok); if (lo.length) { await pilihOpsi(cariDd(/^Lokasi$/i), lo[0]); await tunggu(600); }
+                        }
+                        catat(' ▶ KRO ' + k.slice(0, 50) + ' | ' + ringkasForm());
                         kombinasi++;
                         total += await petakanAkunDiForm({ sumberDana, program: prog, aktifitas: a, kro: k }, hasil, tahun, satker);
                     } catch (e) { catat('  ✗ KRO ' + k.slice(0, 30) + ': ' + e.message); }
