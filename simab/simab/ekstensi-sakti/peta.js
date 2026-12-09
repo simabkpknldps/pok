@@ -96,7 +96,8 @@
             await tunggu(800);
         }
         const dd = da.querySelector('p-dropdown'); if (!dd) throw new Error('Dropdown Akun tidak ditemukan di dialog.');
-        const daftar = (await bacaOpsi(dd)).filter(t => /^\d{6}/.test(t));
+        let daftar = (await bacaOpsi(dd)).filter(t => /^\d{6}/.test(t));
+        if (!daftar.length) { await tunggu(1800); daftar = (await bacaOpsi(da.querySelector('p-dropdown'))).filter(t => /^\d{6}/.test(t)); }
         catat('  ' + daftar.length + ' akun: ' + daftar.slice(0, 6).map(t => t.slice(0, 6)).join(', ') + (daftar.length > 6 ? ', …' : ''));
         let n = 0;
         for (const akun of daftar) {
@@ -178,9 +179,16 @@
         catat('  isian form: ' + ringkas());
         if (!akt || ddMati(akt)) throw new Error('Dropdown Aktifitas belum aktif. Siapkan dulu form: tekan Rekam, pilih Jenis, Sumber Dana dan Program sampai Aktifitas bisa dipilih, lalu ulangi.');
         const sumberDana = sd ? ddLabel(sd) : '?';
-        const aktList = await bacaOpsi(akt);
-        catat('▶ ' + aktList.length + ' aktifitas untuk sumber dana "' + sumberDana + '"');
         const hasil = {}; let total = 0, kombinasi = 0;
+        const progEl0 = cariDd(/Program/i);
+        const progList = progEl0 && !ddMati(progEl0) ? await bacaOpsi(progEl0) : [''];
+        catat('▶ ' + progList.length + ' program: ' + progList.map(t => t.slice(0, 9)).join(', '));
+        for (const prog of progList) {
+        try {
+        if (prog) { await pilihOpsi(cariDd(/Program/i), prog); await sampai(() => { const e = cariDd(/Aktifitas/i); return e && !ddMati(e); }, 6000); }
+        const aktEl = cariDd(/Aktifitas/i); if (!aktEl || ddMati(aktEl)) throw new Error('Aktifitas tidak aktif setelah memilih program.');
+        const aktList = await bacaOpsi(aktEl);
+        catat('▶ Program ' + (prog || '-').slice(0, 40) + ': ' + aktList.length + ' aktifitas (sumber dana "' + sumberDana + '")');
         for (const a of aktList) {
             try {
                 await pilihOpsi(cariDd(/Aktifitas/i), a);
@@ -196,10 +204,12 @@
                         if (lok && !ddMati(lok) && !/\d/.test(ddLabel(lok))) { const lo = await bacaOpsi(lok); if (lo.length) await pilihOpsi(cariDd(/^Lokasi$/i), lo[0]); }
                         catat(' ▶ KRO ' + k.slice(0, 50));
                         kombinasi++;
-                        total += await petakanAkunDiForm({ sumberDana, aktifitas: a, kro: k }, hasil, tahun, satker);
+                        total += await petakanAkunDiForm({ sumberDana, program: prog, aktifitas: a, kro: k }, hasil, tahun, satker);
                     } catch (e) { catat('  ✗ KRO ' + k.slice(0, 30) + ': ' + e.message); }
                 }
             } catch (e) { catat('✗ Aktifitas ' + a.slice(0, 30) + ': ' + e.message); }
+        }
+        } catch (e) { catat('✗ Program ' + (prog || '-').slice(0, 30) + ': ' + e.message); }
         }
         try { const bt = [...document.querySelectorAll('button')].filter(terlihat).find(b => !b.closest('.ui-dialog') && /^\s*Batal\s*$/i.test(b.textContent) && !b.disabled); if (bt) { klik(bt); await tunggu(800); const dlg = [...document.querySelectorAll('.ui-dialog')].filter(terlihat).pop(); if (dlg) { const y = tombolDi(dlg, /^(Ya|Ok|Yes)$/i); if (y) klik(y); } } } catch (e) { }
         if (!total) throw new Error('Tidak ada detail COA terbaca. Kirim log ini.');
