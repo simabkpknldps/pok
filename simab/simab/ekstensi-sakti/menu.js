@@ -20,15 +20,26 @@
             if (cetak) { const w = pembungkus(cetak); if (t.nextElementSibling !== w && t.parentNode === w.parentNode) w.parentNode.insertBefore(t, w); }
             return;
         }
-        t = acuan.cloneNode(true); t.id = ID_TOMBOL; t.type = 'button'; t.removeAttribute('disabled');
+        const keluar = semua.find(b => /^\s*Keluar\s*$/i.test(b.textContent));
+        t = (keluar || acuan).cloneNode(true); t.id = ID_TOMBOL; t.type = 'button'; t.removeAttribute('disabled');
         t.classList.remove('ui-state-disabled'); t.removeAttribute('ng-reflect-disabled'); t.title = 'Menu SiMAB: mapping supplier, mapping COA, upload kuitansi';
         const ikon = t.querySelector('[class*="fa-"], .ui-button-icon-left');
         if (ikon) ikon.className = 'ui-button-icon-left ui-clickable fa fa-fw fa-th-large';
         const label = t.querySelector('.ui-button-text');
         if (label) label.textContent = 'SiMAB'; else { t.textContent = ''; const s = document.createElement('span'); s.textContent = 'SiMAB'; t.appendChild(s); }
         t.onclick = (e) => { e.preventDefault(); e.stopPropagation(); buka(); };
-        t.style.marginRight = '6px';
         if (cetak) { const w = pembungkus(cetak); w.parentNode.insertBefore(t, w); } else { const w = pembungkus(hapus); w.parentNode.insertBefore(t, w.nextSibling); }
+        // Samakan jarak dengan jarak Cetak-Keluar yang ada di halaman.
+        requestAnimationFrame(() => {
+            try {
+                const kb = (keluar || hapus), w = pembungkus(cetak || hapus);
+                if (!kb || !w || !t.isConnected) return;
+                const sisi = (a, b) => b.getBoundingClientRect().left - a.getBoundingClientRect().right;
+                const mauJarak = cetak && keluar ? sisi(w, pembungkus(keluar)) : sisi(pembungkus(hapus), pembungkus(semua.find(x => x !== hapus && x.getBoundingClientRect().left > hapus.getBoundingClientRect().right) || hapus));
+                const sekarang = sisi(t, w) ;
+                if (cetak && isFinite(mauJarak) && isFinite(sekarang)) t.style.marginRight = Math.max(0, (parseFloat(getComputedStyle(t).marginRight) || 0) + (mauJarak - sekarang)) + 'px';
+            } catch (e) { }
+        });
     }
     let tunda = null;
     new MutationObserver(() => { clearTimeout(tunda); tunda = setTimeout(pasangTombol, 400); }).observe(document.documentElement, { childList: true, subtree: true });
@@ -112,9 +123,43 @@
     }
 
     function tampilKuitansi(root) {
+        const K = self.__skKuitansi;
         root.append(el('b', 'font-size:14px', 'Upload Kuitansi'));
-        root.append(el('p', 'color:#475569;margin:8px 0', 'Belum tersedia di versi ini. Tahap berikutnya: unggah dokumen kuitansi langsung dari SAKTI (bisa beberapa file, digabung jadi satu PDF), tersimpan di SAKTI, di Google Drive Anda, dan tercatat di Google Sheet cadangan. Pengiriman ke SiMAB bersifat opsional.'));
-        const kotak = el('div', 'background:#f8fafc;border:1px dashed #cbd5e1;border-radius:10px;padding:14px;color:#64748b;font-size:12px', 'Fitur ini menunggu data COA (Mapping COA) dan sambungan Google Anda.');
-        root.append(kotak);
+        root.append(el('p', 'color:#475569;margin:6px 0 10px', 'Pilih satu atau beberapa berkas (PDF atau foto). Semuanya digabung jadi satu PDF di komputer ini, lalu dipasang ke kolom unggah dokumen SAKTI. Buka dulu dialog/halaman unggah dokumen di SAKTI sebelum menekan "Pasang ke SAKTI".'));
+        if (!K) { root.append(el('p', 'color:#b91c1c', 'Modul kuitansi tidak termuat. Perbarui ekstensi lalu F5 tab SAKTI.')); return; }
+        const input = document.createElement('input'); input.type = 'file'; input.multiple = true; input.accept = '.pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/*'; input.style.display = 'none';
+        let berkas = [], hasil = null;
+        const daftar = el('div', 'margin:8px 0;font-size:12px;color:#0f172a');
+        const nama = document.createElement('input'); nama.type = 'text'; nama.placeholder = 'Nama berkas PDF (tanpa .pdf)'; nama.value = 'Kuitansi'; nama.style.cssText = 'width:100%;box-sizing:border-box;padding:6px 8px;border:1px solid #cbd5e1;border-radius:6px;margin:4px 0 8px';
+        const status = el('div', 'font-size:12px;line-height:1.5;margin-top:8px;color:#334155');
+        const gd = el('label', 'display:flex;gap:6px;align-items:center;margin:8px 0;font-size:12px;color:#94a3b8'); const cb = document.createElement('input'); cb.type = 'checkbox'; cb.disabled = true; gd.append(cb, el('span', '', 'Simpan juga ke Google Drive saya (opsional, perlu login Google; segera hadir)'));
+        const gambar = () => {
+            daftar.textContent = '';
+            if (!berkas.length) { daftar.textContent = 'Belum ada berkas dipilih.'; return; }
+            berkas.forEach((f, i) => {
+                const baris = el('div', 'display:flex;align-items:center;gap:6px;padding:3px 0;border-bottom:1px solid #f1f5f9');
+                baris.append(el('span', 'flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap', (i + 1) + '. ' + f.name + ' (' + (f.size / 1024).toFixed(0) + ' KB)'));
+                const naik = el('button', 'border:0;background:#e2e8f0;border-radius:6px;cursor:pointer;padding:2px 7px', '↑'); naik.type = 'button'; naik.disabled = i === 0; naik.onclick = () => { [berkas[i - 1], berkas[i]] = [berkas[i], berkas[i - 1]]; hasil = null; gambar(); };
+                const hps = el('button', 'border:0;background:#fee2e2;color:#b91c1c;border-radius:6px;cursor:pointer;padding:2px 7px', '×'); hps.type = 'button'; hps.onclick = () => { berkas.splice(i, 1); hasil = null; gambar(); };
+                baris.append(naik, hps); daftar.appendChild(baris);
+            });
+        };
+        input.onchange = () => { berkas = berkas.concat([...input.files]); input.value = ''; hasil = null; if (berkas.length && nama.value === 'Kuitansi') nama.value = berkas[0].name.replace(/\.[^.]+$/, ''); gambar(); };
+        const siapkan = async () => { if (!hasil) { status.style.color = '#334155'; status.textContent = 'Menggabungkan ' + berkas.length + ' berkas…'; hasil = await K.gabung(berkas, nama.value); } return hasil; };
+        const bPilih = btn('Pilih berkas…', '#0071e3', () => input.click());
+        const bPasang = btn('Gabung & pasang ke SAKTI', '#16a34a', async () => {
+            if (sibuk) return; sibuk = true; bPasang.disabled = true;
+            try {
+                const h = await siapkan();
+                status.style.color = '#15803d'; status.textContent = '✓ ' + h.file.name + ': ' + h.halaman + ' halaman, ' + h.mb.toFixed(2) + ' MB' + (h.besar ? ' (cukup besar; bila SAKTI menolak, kecilkan foto)' : '') + '. ' + K.pasangKeSakti(h.file) + '. Lanjutkan dengan menekan tombol unggah/simpan di SAKTI.';
+            } catch (e) { status.style.color = '#b91c1c'; status.textContent = '✗ ' + e.message; }
+            sibuk = false; bPasang.disabled = false;
+        });
+        const bUnduh = btn('Unduh PDF gabungan', '#64748b', async () => {
+            try { const h = await siapkan(); const u = URL.createObjectURL(h.file), a = document.createElement('a'); a.href = u; a.download = h.file.name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 4000); status.style.color = '#15803d'; status.textContent = '✓ ' + h.file.name + ': ' + h.halaman + ' halaman, ' + h.mb.toFixed(2) + ' MB diunduh.'; }
+            catch (e) { status.style.color = '#b91c1c'; status.textContent = '✗ ' + e.message; }
+        });
+        gambar();
+        root.append(bPilih, input, daftar, nama, gd, bPasang, bUnduh, status);
     }
 })();
