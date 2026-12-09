@@ -135,6 +135,6 @@
     tb.textContent = 'SiMAB: salin struktur form';
     tb.style.cssText = 'position:fixed;left:8px;bottom:8px;z-index:2147483000;padding:5px 10px;font:11px sans-serif;background:#0071e3;color:#fff;border:0;border-radius:8px;opacity:.85;cursor:pointer';
     tb.onclick = tampilkan;
-    if (document.body) document.body.appendChild(tb);
+    // tombol melayang dihapus: pemindai dibuka lewat klik ikon ekstensi di bilah atas Chrome
     self.__sk = { terlihat, bersih, kumpulTeks, labelGeo, komponenEl, tunggu, pindai };
 })();
