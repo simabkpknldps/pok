@@ -97,7 +97,7 @@
         await tunggu(800);
         return da;
     }
-    async function petakanAkunDiForm(konteks, hasil, tahun, satker) {
+    async function petakanAkunDiForm(konteks, hasil, tahun, satker, pulihkan) {
         let da = await bukaDialogAkun(), daftar = [];
         for (let coba = 0; coba < 3; coba++) {
             const dd = da.querySelector('p-dropdown'); if (!dd) throw new Error('Dropdown Akun tidak ditemukan di dialog.');
@@ -105,6 +105,7 @@
             if (daftar.length) break;
             catat('  akun kosong (percobaan ' + (coba + 1) + '); form: ' + ringkasForm());
             await tekan(da, /^Batal$/i); await tunggu(1500);
+            if (coba === 1 && pulihkan) { catat('  membangun ulang form dari Rekam…'); await pulihkan(); }
             da = await bukaDialogAkun();
         }
         catat('  ' + daftar.length + ' akun: ' + daftar.slice(0, 6).map(t => t.slice(0, 6)).join(', ') + (daftar.length > 6 ? ', …' : ''));
@@ -115,7 +116,9 @@
                 da = dialogDengan(/Input\/Ubah Akun Belanja/i); if (!da) throw new Error('Dialog akun hilang.');
                 await pilihOpsi(da.querySelector('p-dropdown'), akun);
                 if (!(await tekan(da, /^Pendetailan$/i))) throw new Error('Tombol Pendetailan tidak tersedia.');
-                const dp = await sampai(() => dialogDengan(/Pendetailan COA/i), 6000); if (!dp) throw new Error('Dialog Pendetailan COA tidak muncul.');
+                const dp = await sampai(() => dialogDengan(/Pendetailan COA/i) || peringatanAda(), 6000);
+                { const msg = await tutupPeringatan(); if (msg) { catat('   ' + kd + ': SAKTI: ' + msg); continue; } }
+                if (!dp) throw new Error('Dialog Pendetailan COA tidak muncul.');
                 await tunggu(800);
                 const cariTb = () => [...dp.querySelectorAll('button')].filter(terlihat).find(b => /^\.{2,}$/.test(bersih(b.textContent, 10)));
                 let tc = cariTb(); if (!tc) { await tekan(dp, /^Tambah$/i); await tunggu(800); tc = cariTb(); }
@@ -133,7 +136,7 @@
                 const dp2 = dialogDengan(/Pendetailan COA/i); if (dp2) { await tekan(dp2, /^Keluar$/i); await tunggu(700); }
                 await simpanData(d => { d.coa[tahun] = d.coa[tahun] || { akun: {} }; d.coa[tahun].satker = satker || d.coa[tahun].satker || ''; d.coa[tahun].diambil = new Date().toISOString(); d.coa[tahun].akun[kunci] = hasil[kunci]; });
             } catch (e) {
-                catat('   ✗ ' + kd + ': ' + e.message);
+                catat('   ✗ ' + kd + ': ' + e.message); try { await tutupPeringatan(); } catch (e2) { }
                 for (let i = 0; i < 3; i++) { const dlg = [...document.querySelectorAll('.ui-dialog')].filter(terlihat); const top = dlg[dlg.length - 1]; if (!top || /Input\/Ubah Akun Belanja/i.test(top.textContent)) break; if (!(await tekan(top, /^(Batal|Keluar|Tutup)$/i))) { const x = top.querySelector('.ui-dialog-titlebar-close'); if (x) klik(x); } await tunggu(600); }
             }
         }
@@ -141,13 +144,14 @@
         return n;
     }
 
-    async function petakanCoa(tahun) {
-        if (!/Mencatat Perintah Bayar/i.test(document.title) && !document.body.innerText.includes('Detail Perintah Bayar')) {
-            catat('▶ Buka halaman Mencatat Perintah Bayar');
-            if (!(await R.pastikanHalaman({}))) throw new Error('Halaman Mencatat Perintah Bayar tidak terbuka. Buka manual lalu ulangi.');
-            await tunggu(1200);
-        }
-        const satker = satkerTerdeteksi();
+    const peringatanAda = () => [...document.querySelectorAll('.ui-dialog')].filter(terlihat).find(d => /Peringatan|Informasi|Kesalahan|Konfirmasi/i.test(bersih((d.querySelector('.ui-dialog-title') || {}).textContent, 40)) && !/Pendetailan COA|Input\/Ubah Akun|Cari Detail COA/i.test(bersih((d.querySelector('.ui-dialog-title') || {}).textContent, 60)));
+    async function tutupPeringatan() {
+        const d = peringatanAda(); if (!d) return '';
+        const isi = bersih(d.textContent, 140).replace(/^.*?(Peringatan|Informasi|Kesalahan|Konfirmasi)\s*/i, '');
+        const b = tombolDi(d, /^(Oke|OK|Ya|Tutup)$/i); if (b) { klik(b); await tunggu(700); }
+        return isi;
+    }
+    async function siapkanForm() {
         // Siapkan form sendiri bila masih terkunci: Rekam -> Jenis (pilihan pertama bila kosong) -> Sumber Dana -> dropdown lain (pilihan pertama).
         // Form ini TIDAK pernah disimpan; di akhir proses tombol Batal ditekan.
         if (!cariDd(/Sumber Dana/i) || ddMati(cariDd(/Sumber Dana/i))) {
@@ -183,6 +187,15 @@
             const u = tas.find(x => /^Uraian/i.test(bersih(SK.labelGeo(x, kumpulTeks(document)) || '', 30)));
             if (u) { const set = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set; u.focus(); set.call(u, 'Pemetaan COA (tidak disimpan)'); ['input', 'change', 'blur'].forEach(t => u.dispatchEvent(new Event(t, { bubbles: true }))); catat('  Uraian diisi sementara'); }
         } catch (e) { catat('  uraian dilewati: ' + e.message); }
+    }
+    async function petakanCoa(tahun) {
+        if (!/Mencatat Perintah Bayar/i.test(document.title) && !document.body.innerText.includes('Detail Perintah Bayar')) {
+            catat('▶ Buka halaman Mencatat Perintah Bayar');
+            if (!(await R.pastikanHalaman({}))) throw new Error('Halaman Mencatat Perintah Bayar tidak terbuka. Buka manual lalu ulangi.');
+            await tunggu(1200);
+        }
+        const satker = satkerTerdeteksi();
+        await siapkanForm();
         const sd = cariDd(/Sumber Dana/i), akt = cariDd(/Aktifitas/i);
         const ringkas = () => ['Sumber Dana', 'KPPN', 'Program', 'Aktifitas', 'KRO', 'Lokasi'].map(n => { const e = cariDd(new RegExp(n, 'i')); return n + '=' + (e ? ddLabel(e) + (ddMati(e) ? ' [nonaktif]' : '') : '(tidak ada)'); }).join(' | ');
         catat('  isian form: ' + ringkas());
@@ -217,7 +230,17 @@
                         }
                         catat(' ▶ KRO ' + k.slice(0, 50) + ' | ' + ringkasForm());
                         kombinasi++;
-                        total += await petakanAkunDiForm({ sumberDana, program: prog, aktifitas: a, kro: k }, hasil, tahun, satker);
+                        const pulihkan = async () => {
+                            const bt = [...document.querySelectorAll('button')].filter(terlihat).find(b => !b.closest('.ui-dialog') && /^\s*Batal\s*$/i.test(b.textContent) && !b.disabled);
+                            if (bt) { klik(bt); await tunggu(900); const dl = [...document.querySelectorAll('.ui-dialog')].filter(terlihat).pop(); const y = dl && tombolDi(dl, /^(Ya|Ok|Yes)$/i); if (y) { klik(y); await tunggu(700); } }
+                            await tunggu(1200); await siapkanForm();
+                            if (prog) { await pilihOpsi(cariDd(/Program/i), prog); await sampai(() => { const e = cariDd(/Aktifitas/i); return e && !ddMati(e); }, 6000); }
+                            await pilihOpsi(cariDd(/Aktifitas/i), a); await sampai(() => { const e = cariDd(/^KRO$/i); return e && !ddMati(e); }, 5000);
+                            await pilihOpsi(cariDd(/^KRO$/i), k);
+                            for (let t = 0; t < 3; t++) { await sampai(() => { const l = cariDd(/^Lokasi$/i); return l && !ddMati(l); }, 4000); const lk = cariDd(/^Lokasi$/i); if (!lk || ddMati(lk) || /\d/.test(ddLabel(lk))) break; const lo = await bacaOpsi(lk); if (lo.length) { await pilihOpsi(cariDd(/^Lokasi$/i), lo[0]); await tunggu(600); } }
+                            await tunggu(1500);
+                        };
+                        total += await petakanAkunDiForm({ sumberDana, program: prog, aktifitas: a, kro: k }, hasil, tahun, satker, pulihkan);
                     } catch (e) { catat('  ✗ KRO ' + k.slice(0, 30) + ': ' + e.message); }
                 }
             } catch (e) { catat('✗ Aktifitas ' + a.slice(0, 30) + ': ' + e.message); }
