@@ -1,11 +1,12 @@
 {
   "manifest_version": 3,
   "name": "SiMAB - Deteksi Sesi SAKTI",
-  "version": "0.10.12",
+  "version": "0.11.0",
   "description": "Memberi tahu SiMAB bila tab SAKTI sedang terbuka dan sudah login; mengisi form SAKTI atas perintah SiMAB; menjalankan TTE Eksternal di Satu Kemenkeu atas perintah SiMAB. Tidak membaca atau menyimpan kata sandi/PIN.",
   "permissions": [
     "storage",
-    "tabs"
+    "tabs",
+    "unlimitedStorage"
   ],
   "action": {
     "default_title": "SiMAB - Deteksi Sesi SAKTI"
@@ -21,7 +22,8 @@
       "js": [
         "sakti.js",
         "pilih.js",
-        "runner.js"
+        "runner.js",
+        "peta.js"
       ],
       "run_at": "document_idle"
     },
