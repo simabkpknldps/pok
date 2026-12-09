@@ -138,6 +138,30 @@
             await tunggu(1200);
         }
         const satker = satkerTerdeteksi();
+        // Siapkan form sendiri bila masih terkunci: Rekam -> Jenis (pilihan pertama bila kosong) -> Sumber Dana -> dropdown lain (pilihan pertama).
+        // Form ini TIDAK pernah disimpan; di akhir proses tombol Batal ditekan.
+        if (!cariDd(/Sumber Dana/i) || ddMati(cariDd(/Sumber Dana/i))) {
+            const rekam = [...document.querySelectorAll('button')].filter(terlihat).find(b => !b.closest('.ui-dialog') && /^\s*Rekam\s*$/i.test(b.textContent));
+            if (!rekam) throw new Error('Tombol Rekam tidak ditemukan dan form terkunci.');
+            if (!rekam.disabled) { catat('▶ Menekan Rekam (form baru, tidak akan disimpan)'); klik(rekam); await tunggu(1500); }
+            const radios = [...document.querySelectorAll('p-radiobutton')].filter(terlihat).filter(p => (p.querySelector('input') || {}).name === 'rbJenisPerintahBayar');
+            if (radios.length && !radios.some(p => p.querySelector('input').checked)) { catat('  memilih Jenis: ' + bersih(radios[0].textContent, 20)); klik(radios[0].querySelector('.ui-radiobutton-box') || radios[0]); await tunggu(900); }
+            if (!(await sampai(() => { const e = cariDd(/Sumber Dana/i); return e && !ddMati(e); }, 6000))) throw new Error('Sumber Dana tetap terkunci setelah Rekam. Pilih Jenis manual lalu ulangi.');
+        }
+        {
+            const sdEl = cariDd(/Sumber Dana/i);
+            if (/^--/.test(ddLabel(sdEl))) {
+                const pil = (await bacaOpsi(sdEl)); const target = pil.find(t => /^\s*RM\b/i.test(t)) || pil[0];
+                if (!target) throw new Error('Tidak ada pilihan Sumber Dana.');
+                catat('  Sumber Dana: ' + target); await pilihOpsi(cariDd(/Sumber Dana/i), target);
+            }
+            for (const nama of ['KPPN', 'Cara Penarikan', 'No\\. ?Register', 'Program']) {
+                await sampai(() => { const e = cariDd(new RegExp(nama, 'i')); return e && (!ddMati(e) || !/^--/.test(ddLabel(e))); }, 4000);
+                const e = cariDd(new RegExp(nama, 'i'));
+                if (e && !ddMati(e) && /^--/.test(ddLabel(e))) { const o = await bacaOpsi(e); if (o.length) { catat('  ' + nama.replace(/\\/g, '') + ': ' + o[0].slice(0, 50)); await pilihOpsi(cariDd(new RegExp(nama, 'i')), o[0]); } }
+            }
+            await sampai(() => { const e = cariDd(/Aktifitas/i); return e && !ddMati(e); }, 6000);
+        }
         const sd = cariDd(/Sumber Dana/i), akt = cariDd(/Aktifitas/i);
         const ringkas = () => ['Sumber Dana', 'KPPN', 'Program', 'Aktifitas', 'KRO', 'Lokasi'].map(n => { const e = cariDd(new RegExp(n, 'i')); return n + '=' + (e ? ddLabel(e) + (ddMati(e) ? ' [nonaktif]' : '') : '(tidak ada)'); }).join(' | ');
         catat('  isian form: ' + ringkas());
@@ -166,6 +190,7 @@
                 }
             } catch (e) { catat('✗ Aktifitas ' + a.slice(0, 30) + ': ' + e.message); }
         }
+        try { const bt = [...document.querySelectorAll('button')].filter(terlihat).find(b => !b.closest('.ui-dialog') && /^\s*Batal\s*$/i.test(b.textContent) && !b.disabled); if (bt) { klik(bt); await tunggu(800); const dlg = [...document.querySelectorAll('.ui-dialog')].filter(terlihat).pop(); if (dlg) { const y = tombolDi(dlg, /^(Ya|Ok|Yes)$/i); if (y) klik(y); } } } catch (e) { }
         if (!total) throw new Error('Tidak ada detail COA terbaca. Kirim log ini.');
         return total + ' detail COA, ' + kombinasi + ' kombinasi Aktifitas/KRO, ' + Object.keys(hasil).length + ' entri akun, tahun ' + tahun + ', sumber dana ' + sumberDana + '. Ulangi dengan sumber dana lain bila perlu.';
     }
