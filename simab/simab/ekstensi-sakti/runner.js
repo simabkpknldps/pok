@@ -1016,5 +1016,5 @@
     tb.textContent = 'SiMAB: uji isi form'; tb.style.cssText = 'position:fixed;left:8px;bottom:36px;z-index:2147483000;padding:5px 10px;font:11px sans-serif;background:#16a34a;color:#fff;border:0;border-radius:8px;opacity:.9;cursor:pointer';
     tb.onclick = panel;
     if (document.body) document.body.appendChild(tb);
-    self.__skRunner = { isiPotongan, pilihBast, lanjutBast, simpanBast, jalankan, jalankanPerjadin, lanjutkan, buatWajibPajak, bukaMenu, pastikanHalaman, proses };
+    self.__skRunner = { isiTeks, tglSakti, isiPotongan, pilihBast, lanjutBast, simpanBast, jalankan, jalankanPerjadin, lanjutkan, buatWajibPajak, bukaMenu, pastikanHalaman, proses };
 })();
