@@ -368,6 +368,7 @@
                 return 'terisi';
             });
             if (job.simpanAkhir === false) { akhir = { ok: true }; catat('\n■ Selesai (simpanAkhir=false): Simpan form utama TIDAK ditekan.'); return log.join('\n'); }
+            if (typeof job.__sebelumSimpan === 'function') await langkah('Pasang dokumen ke form SAKTI', async () => { try { return await job.__sebelumSimpan(); } catch (e) { job.__dokGagal = e.message; return 'GAGAL (dilewati, SPBy tetap disimpan): ' + e.message; } });
             await langkah('Simpan form utama & baca No. Perintah Bayar', simpanFormUtama);
             akhir = { ok: true, nomor: (self.__skHasil || {}).nomor, spby: (self.__skHasil || {}).spby };
             catat('\n■ Selesai (' + Math.round((Date.now() - mulai) / 1000) + ' dtk). Perintah bayar perjalanan dinas tersimpan di SAKTI.');
@@ -931,9 +932,9 @@
         return log.join('\n');
     }
     const RAGU = /RAGU|Wajib Pajak masih cocok|Tidak ada Wajib Pajak|Tidak ada baris yang cocok/i;
-    async function proses(job, reqId) {
+    async function proses(job, reqId, laporKu) {
         self.__skJob = job; job.simpanAkhir = job.simpanAkhir !== false;
-        const lapor = (o) => { try { chrome.runtime.sendMessage(Object.assign({ type: 'sakti-hasil', reqId }, o)); } catch (e) { } };
+        const lapor = laporKu || ((o) => { try { chrome.runtime.sendMessage(Object.assign({ type: 'sakti-hasil', reqId }, o)); } catch (e) { } });
         if (self.__skSibuk) { lapor({ status: 'galat', pesan: 'Masih ada proses SAKTI yang berjalan.' }); return; }
         self.__skSibuk = true;
         try {

@@ -57,6 +57,16 @@
             const rekam = [...document.querySelectorAll('button')].filter(terlihat).find(b => !b.closest('.ui-dialog') && !b.closest('#sk-mn') && /^\s*Rekam\s*$/i.test(b.textContent) && !b.disabled);
             if (rekam) { rekam.click(); for (let i = 0; i < 10 && !kand.length; i++) { await tungguMs(400); kand = cariInputBerkas().kand; } }
         }
+        if (!kand.length) {        // kolom unggah baru dibuat setelah tombol/tab unggah ditekan
+            const pola = [/^Upload Dokumen Pendukung$/i, /^Upload$/i, /^Upload Dokumen/i];
+            for (const re of pola) {
+                const e = [...document.querySelectorAll('button, a, li, span, label')].filter(x => terlihat(x) && !x.closest('#sk-mn') && !x.closest('.ui-dialog') && !x.querySelector('button, a') && re.test(bersih(x.textContent, 60)))[0];
+                if (!e) continue;
+                (e.closest('button, a, li, [role=tab]') || e).click();
+                for (let i = 0; i < 8 && !kand.length; i++) { await tungguMs(400); kand = cariInputBerkas().kand; }
+                if (kand.length) break;
+            }
+        }
         return pasangKe(file, cariInputBerkas());
     }
     function pasangKe(file, c) {
