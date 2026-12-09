@@ -42,5 +42,14 @@
             .filter(x => x.skor > 0.05).sort((a, b) => b.skor - a.skor).slice(0, 6);
         return { tahun, ada: true, daftar };
     }
-    self.__skAnalisis = { analisis, cocokSupplier, cocokCoa, skor };
+    // Pencarian bebas di seluruh item FA Detail: semua kata yang diketik harus ada (kode akun, kegiatan, uraian, dst).
+    async function cariCoa(kueri, tahunPilih) {
+        const d = await P.bacaData(); const tahun = tahunPilih || Number(Object.keys(d.fa || {}).sort().pop()) || new Date().getFullYear();
+        const fa = (d.fa || {})[tahun]; if (!fa) return { tahun, ada: false, daftar: [] };
+        const kata2 = String(kueri || '').toLowerCase().split(/\s+/).filter(Boolean);
+        if (!kata2.length) return { tahun, ada: true, daftar: [] };
+        const daftar = fa.item.filter(it => { const t = [it.kegiatan, it.kro, it.akun, it.akunNama, it.item, it.uraian].join(' ').toLowerCase(); return kata2.every(w => t.includes(w)); }).slice(0, 30).map(it => ({ it, skor: 1 }));
+        return { tahun, ada: true, daftar };
+    }
+    self.__skAnalisis = { analisis, cocokSupplier, cocokCoa, cariCoa, skor };
 })();

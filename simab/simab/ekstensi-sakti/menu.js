@@ -69,7 +69,6 @@
         };
         tabs.forEach(([k, nama]) => { const b = el('button', 'display:block;width:100%;text-align:left;padding:9px 12px;border:0;border-radius:8px;cursor:pointer;font:13px sans-serif;margin-bottom:4px', nama); b.type = 'button'; b.onclick = () => pilih(k); tombolTab[k] = b; menu.appendChild(b); });
         badan.append(menu, isi); kotak.append(kepala, badan); lapisan.appendChild(kotak);
-        lapisan.addEventListener('mousedown', (e) => { if (e.target === lapisan && !sibuk) lapisan.remove(); });
         document.body.appendChild(lapisan); pilih('supplier');
     }
 
@@ -146,7 +145,7 @@
                 baris.append(naik, hps); daftar.appendChild(baris);
             });
         };
-        input.onchange = () => { berkas = berkas.concat([...input.files]); input.value = ''; hasil = null; if (berkas.length && nama.value === 'Kuitansi') nama.value = berkas[0].name.replace(/\.[^.]+$/, ''); gambar(); };
+        input.onchange = () => { berkas = berkas.concat([...input.files]); input.value = ''; hasil = null; if (berkas.length && nama.value === 'Kuitansi') nama.value = berkas[0].name.replace(/\.[^.]+$/, ''); gambar(); if (berkas.length) jalankanBaca(); };
         const siapkan = async () => { if (!hasil) { lapor('Menggabungkan ' + berkas.length + ' berkas…'); hasil = await K.gabung(berkas, nama.value); } return hasil; };
 
         // ---- hasil analisis (bisa diedit) ----
@@ -166,13 +165,21 @@
                 sup.append(el('div', 'color:#475569', 'Supplier mirip di SAKTI (klik untuk memakai):'));
                 m.daftar.forEach(x => { const c = el('button', 'display:block;width:100%;text-align:left;border:1px solid #cbd5e1;background:#fff;border-radius:6px;padding:4px 8px;margin-top:3px;cursor:pointer;font:12px sans-serif', x.nama + (x.npwp ? ' · ' + x.npwp : '') + (x.skor >= 2 ? '  ✓ NPWP sama' : '')); c.type = 'button'; c.onclick = () => { f.penyedia.value = x.nama; if (x.npwp) f.npwp.value = x.npwp; }; sup.append(c); });
             };
+            const tampilCoa = (m, wadah) => {
+                wadah.textContent = '';
+                m.daftar.forEach((x, i) => { const w = el('label', 'display:flex;gap:6px;align-items:flex-start;border:1px solid #cbd5e1;background:#fff;border-radius:6px;padding:5px 8px;margin-top:3px;cursor:pointer'); const r = document.createElement('input'); r.type = 'radio'; r.name = 'sk-coa'; r.onchange = () => { pilihCoa = x.it; }; if (pilihCoa && pilihCoa === x.it) r.checked = true; else if (!pilihCoa && i === 0) { r.checked = true; pilihCoa = x.it; }
+                    w.append(r, el('span', '', x.it.kegiatan + '.' + x.it.kro + ' · ' + x.it.akun + ' ' + x.it.akunNama + ' · ' + x.it.item + ' ' + x.it.uraian + ' (sisa Rp ' + Number(x.it.sisa).toLocaleString('id-ID') + ')')); wadah.append(w); });
+            };
+            const hasilCoa = el('div', ''), hasilCari = el('div', '');
             const segarCoa = async () => {
-                coa.textContent = ''; pilihCoa = null; const m = await A.cocokCoa({ uraian: f.uraian.value, rincian: h.rincian, total: Number(f.total.value) || 0, tanggal: f.tanggal.value });
+                coa.textContent = ''; pilihCoa = null; hasilCoa.textContent = '';
+                const m = await A.cocokCoa({ uraian: f.uraian.value, rincian: h.rincian, total: Number(f.total.value) || 0, tanggal: f.tanggal.value });
                 if (!m.ada) { coa.append(el('span', 'color:#92400e', 'FA Detail tahun ' + m.tahun + ' belum diimpor (menu Mapping COA).')); return; }
-                if (!m.daftar.length) { coa.append(el('span', 'color:#92400e', 'Tidak ada item COA yang mirip. Ubah uraian lalu coba lagi.')); return; }
-                coa.append(el('div', 'color:#475569', 'COA yang mirip (TA ' + m.tahun + ', pilih satu):'));
-                m.daftar.forEach((x, i) => { const w = el('label', 'display:flex;gap:6px;align-items:flex-start;border:1px solid #cbd5e1;background:#fff;border-radius:6px;padding:5px 8px;margin-top:3px;cursor:pointer'); const r = document.createElement('input'); r.type = 'radio'; r.name = 'sk-coa'; r.onchange = () => { pilihCoa = x.it; }; if (i === 0) { r.checked = true; pilihCoa = x.it; }
-                    w.append(r, el('span', '', x.it.kegiatan + '.' + x.it.kro + ' · ' + x.it.akun + ' ' + x.it.akunNama + ' · ' + x.it.item + ' ' + x.it.uraian + ' (sisa Rp ' + Number(x.it.sisa).toLocaleString('id-ID') + ')')); coa.append(w); });
+                coa.append(el('div', 'color:#475569', m.daftar.length ? 'COA yang mirip (TA ' + m.tahun + ', pilih satu):' : 'Tidak ada item COA yang mirip. Cari manual di bawah.'));
+                coa.append(hasilCoa); tampilCoa(m, hasilCoa);
+                const cari = document.createElement('input'); cari.type = 'search'; cari.placeholder = 'Cari COA: kode akun, kegiatan, atau uraian…'; cari.style.cssText = 'display:block;width:100%;box-sizing:border-box;padding:6px 8px;border:1px solid #cbd5e1;border-radius:6px;font:13px sans-serif;margin-top:8px';
+                let tmr = null; cari.oninput = () => { clearTimeout(tmr); tmr = setTimeout(async () => { const q = await A.cariCoa(cari.value); hasilCari.textContent = ''; if (!cari.value.trim()) return; if (!q.daftar.length) { hasilCari.append(el('div', 'color:#92400e;margin-top:4px', 'Tidak ditemukan.')); return; } pilihCoa = null; hasilCoa.textContent = ''; tampilCoa(q, hasilCari); }, 250); };
+                coa.append(cari, hasilCari);
             };
             const bCocok = el('button', 'margin-top:8px;border:0;background:#0071e3;color:#fff;border-radius:8px;padding:6px 12px;cursor:pointer;font:12px sans-serif', 'Cocokkan ulang supplier & COA'); bCocok.type = 'button'; bCocok.onclick = () => { segarSup(); segarCoa(); };
             kartu.append(sup, coa, bCocok);
@@ -184,16 +191,18 @@
         const ambilDraf = () => ({ penyedia: f.penyedia && f.penyedia.value, npwp: f.npwp && f.npwp.value, tanggal: f.tanggal && f.tanggal.value, total: Number(f.total && f.total.value) || 0, uraian: f.uraian && f.uraian.value, coa: pilihCoa });
 
         const bPilih = btn('Pilih berkas…', '#0071e3', () => input.click());
-        const bBaca = btn('Analisis dengan Jarwo', '#7c3aed', async () => {
-            if (sibuk) return; if (!A) { lapor('✗ Modul analisis tidak termuat. Perbarui ekstensi lalu F5 tab SAKTI.', '#b91c1c'); return; }
-            sibuk = true; bBaca.disabled = true;
+        const jalankanBaca = async () => {
+            if (sibuk) return; sibuk = true; bBaca.disabled = true;
+            const kosong = { penyedia: '', npwp: '', tanggal: '', total: 0, uraian: '', rincian: [], keyakinan: 0 };
             try {
+                if (!A) throw new Error('Modul analisis tidak termuat. Perbarui ekstensi lalu F5 tab SAKTI.');
                 const h = await siapkan(); lapor('Jarwo membaca ' + h.file.name + '…');
                 const r = await A.analisis(h.file); bacaan = r.hasil;
                 lapor('✓ Jarwo selesai membaca. Sisa jatah analisis tanpa login: ' + r.sisa + ' dokumen (per 5 jam).', '#15803d'); await tampilkanBacaan(bacaan);
-            } catch (e) { lapor('✗ ' + e.message + ' Anda tetap bisa mengisi manual.', '#b91c1c'); }
+            } catch (e) { lapor('✗ ' + e.message + ' Silakan isi manual di bawah.', '#b91c1c'); bacaan = kosong; await tampilkanBacaan(bacaan); }
             sibuk = false; bBaca.disabled = false;
-        });
+        };
+        const bBaca = btn('Analisis ulang dengan Jarwo', '#7c3aed', jalankanBaca);
         const bManual = btn('Isi manual', '#64748b', async () => { bacaan = { penyedia: '', npwp: '', tanggal: '', total: 0, uraian: '', rincian: [], keyakinan: 0 }; await tampilkanBacaan(bacaan); });
         const bPasang = btn('Gabung & pasang ke SAKTI', '#16a34a', async () => {
             if (sibuk) return; sibuk = true; bPasang.disabled = true;
