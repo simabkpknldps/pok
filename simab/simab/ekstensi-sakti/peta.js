@@ -162,6 +162,17 @@
             }
             await sampai(() => { const e = cariDd(/Aktifitas/i); return e && !ddMati(e); }, 6000);
         }
+        // SAKTI menolak Tambah akun bila "SPBy" (Tanggal Perintah Bayar / Uraian) belum diisi. Isi sementara; form tidak disimpan.
+        try {
+            const d = new Date(), iso = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+            const fTgl = await R.isiTeks(/Tanggal Perintah Bayar/i, R.tglSakti(iso), 'kalender', document).then(f => f.inp.value, e => 'gagal: ' + e.message);
+            catat('  Tanggal Perintah Bayar: ' + fTgl);
+        } catch (e) { catat('  tanggal dilewati: ' + e.message); }
+        try {
+            const tas = [...document.querySelectorAll('textarea')].filter(x => terlihat(x) && !x.closest('.ui-dialog') && !x.disabled && !x.readOnly && !x.value.trim());
+            const u = tas.find(x => /^Uraian/i.test(bersih(SK.labelGeo(x, kumpulTeks(document)) || '', 30)));
+            if (u) { const set = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set; u.focus(); set.call(u, 'Pemetaan COA (tidak disimpan)'); ['input', 'change', 'blur'].forEach(t => u.dispatchEvent(new Event(t, { bubbles: true }))); catat('  Uraian diisi sementara'); }
+        } catch (e) { catat('  uraian dilewati: ' + e.message); }
         const sd = cariDd(/Sumber Dana/i), akt = cariDd(/Aktifitas/i);
         const ringkas = () => ['Sumber Dana', 'KPPN', 'Program', 'Aktifitas', 'KRO', 'Lokasi'].map(n => { const e = cariDd(new RegExp(n, 'i')); return n + '=' + (e ? ddLabel(e) + (ddMati(e) ? ' [nonaktif]' : '') : '(tidak ada)'); }).join(' | ');
         catat('  isian form: ' + ringkas());
