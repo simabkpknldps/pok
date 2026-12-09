@@ -123,16 +123,18 @@
     }
 
     function tampilKuitansi(root) {
-        const K = self.__skKuitansi;
+        const K = self.__skKuitansi, A = self.__skAnalisis;
         root.append(el('b', 'font-size:14px', 'Upload Kuitansi'));
-        root.append(el('p', 'color:#475569;margin:6px 0 10px', 'Pilih satu atau beberapa berkas (PDF atau foto). Semuanya digabung jadi satu PDF di komputer ini, lalu dipasang ke kolom unggah dokumen SAKTI. Buka dulu dialog/halaman unggah dokumen di SAKTI sebelum menekan "Pasang ke SAKTI".'));
+        root.append(el('p', 'color:#475569;margin:6px 0 10px', 'Pilih satu atau beberapa berkas (PDF atau foto); digabung jadi satu PDF di komputer ini. Jarwo bisa membaca isinya untuk mengisi supplier, COA, uraian, jumlah, dan tanggal. Tanpa Jarwo pun berkas tetap bisa dipasang ke SAKTI.'));
         if (!K) { root.append(el('p', 'color:#b91c1c', 'Modul kuitansi tidak termuat. Perbarui ekstensi lalu F5 tab SAKTI.')); return; }
         const input = document.createElement('input'); input.type = 'file'; input.multiple = true; input.accept = '.pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/*'; input.style.display = 'none';
-        let berkas = [], hasil = null;
+        let berkas = [], hasil = null, bacaan = null, pilihCoa = null;
         const daftar = el('div', 'margin:8px 0;font-size:12px;color:#0f172a');
         const nama = document.createElement('input'); nama.type = 'text'; nama.placeholder = 'Nama berkas PDF (tanpa .pdf)'; nama.value = 'Kuitansi'; nama.style.cssText = 'width:100%;box-sizing:border-box;padding:6px 8px;border:1px solid #cbd5e1;border-radius:6px;margin:4px 0 8px';
         const status = el('div', 'font-size:12px;line-height:1.5;margin-top:8px;color:#334155');
+        const panelBaca = el('div', 'margin-top:10px');
         const gd = el('label', 'display:flex;gap:6px;align-items:center;margin:8px 0;font-size:12px;color:#94a3b8'); const cb = document.createElement('input'); cb.type = 'checkbox'; cb.disabled = true; gd.append(cb, el('span', '', 'Simpan juga ke Google Drive saya (opsional, perlu login Google; segera hadir)'));
+        const lapor = (t, warna) => { status.style.color = warna || '#334155'; status.textContent = t; };
         const gambar = () => {
             daftar.textContent = '';
             if (!berkas.length) { daftar.textContent = 'Belum ada berkas dipilih.'; return; }
@@ -145,21 +147,77 @@
             });
         };
         input.onchange = () => { berkas = berkas.concat([...input.files]); input.value = ''; hasil = null; if (berkas.length && nama.value === 'Kuitansi') nama.value = berkas[0].name.replace(/\.[^.]+$/, ''); gambar(); };
-        const siapkan = async () => { if (!hasil) { status.style.color = '#334155'; status.textContent = 'Menggabungkan ' + berkas.length + ' berkas…'; hasil = await K.gabung(berkas, nama.value); } return hasil; };
+        const siapkan = async () => { if (!hasil) { lapor('Menggabungkan ' + berkas.length + ' berkas…'); hasil = await K.gabung(berkas, nama.value); } return hasil; };
+
+        // ---- hasil analisis (bisa diedit) ----
+        const f = {};
+        const medan = (label, kunci, tipe) => { const w = el('label', 'display:block;font-size:12px;color:#475569;margin:6px 0 0', label); const i = tipe === 'area' ? document.createElement('textarea') : document.createElement('input'); if (tipe !== 'area') i.type = tipe || 'text'; i.style.cssText = 'display:block;width:100%;box-sizing:border-box;padding:6px 8px;border:1px solid #cbd5e1;border-radius:6px;font:13px sans-serif;margin-top:2px' + (tipe === 'area' ? ';height:54px' : ''); f[kunci] = i; w.appendChild(i); return w; };
+        async function tampilkanBacaan(h) {
+            panelBaca.textContent = '';
+            const kartu = el('div', 'border:1px solid #bfdbfe;background:#eff6ff;border-radius:10px;padding:10px');
+            kartu.append(el('b', 'font-size:13px', 'Hasil bacaan Jarwo (periksa dan ubah bila perlu)'));
+            kartu.append(medan('Penyedia / supplier', 'penyedia'), medan('NPWP (bila tertulis)', 'npwp'), medan('Tanggal SPBy / kuitansi', 'tanggal', 'date'), medan('Jumlah (Rp)', 'total', 'number'), medan('Uraian', 'uraian', 'area'));
+            f.penyedia.value = h.penyedia || ''; f.npwp.value = h.npwp || ''; f.tanggal.value = h.tanggal || ''; f.total.value = h.total || ''; f.uraian.value = h.uraian || '';
+            const sup = el('div', 'margin-top:6px;font-size:12px'); const coa = el('div', 'margin-top:8px;font-size:12px');
+            const segarSup = async () => {
+                sup.textContent = ''; const m = await A.cocokSupplier({ penyedia: f.penyedia.value, npwp: f.npwp.value });
+                if (!m.ada) { sup.append(el('span', 'color:#92400e', 'Daftar supplier belum dipetakan (menu Mapping Supplier).')); return; }
+                if (!m.daftar.length) { sup.append(el('span', 'color:#92400e', 'Tidak ada supplier yang mirip di daftar SAKTI Anda; perlu didaftarkan dulu.')); return; }
+                sup.append(el('div', 'color:#475569', 'Supplier mirip di SAKTI (klik untuk memakai):'));
+                m.daftar.forEach(x => { const c = el('button', 'display:block;width:100%;text-align:left;border:1px solid #cbd5e1;background:#fff;border-radius:6px;padding:4px 8px;margin-top:3px;cursor:pointer;font:12px sans-serif', x.nama + (x.npwp ? ' · ' + x.npwp : '') + (x.skor >= 2 ? '  ✓ NPWP sama' : '')); c.type = 'button'; c.onclick = () => { f.penyedia.value = x.nama; if (x.npwp) f.npwp.value = x.npwp; }; sup.append(c); });
+            };
+            const segarCoa = async () => {
+                coa.textContent = ''; pilihCoa = null; const m = await A.cocokCoa({ uraian: f.uraian.value, rincian: h.rincian, total: Number(f.total.value) || 0, tanggal: f.tanggal.value });
+                if (!m.ada) { coa.append(el('span', 'color:#92400e', 'FA Detail tahun ' + m.tahun + ' belum diimpor (menu Mapping COA).')); return; }
+                if (!m.daftar.length) { coa.append(el('span', 'color:#92400e', 'Tidak ada item COA yang mirip. Ubah uraian lalu coba lagi.')); return; }
+                coa.append(el('div', 'color:#475569', 'COA yang mirip (TA ' + m.tahun + ', pilih satu):'));
+                m.daftar.forEach((x, i) => { const w = el('label', 'display:flex;gap:6px;align-items:flex-start;border:1px solid #cbd5e1;background:#fff;border-radius:6px;padding:5px 8px;margin-top:3px;cursor:pointer'); const r = document.createElement('input'); r.type = 'radio'; r.name = 'sk-coa'; r.onchange = () => { pilihCoa = x.it; }; if (i === 0) { r.checked = true; pilihCoa = x.it; }
+                    w.append(r, el('span', '', x.it.kegiatan + '.' + x.it.kro + ' · ' + x.it.akun + ' ' + x.it.akunNama + ' · ' + x.it.item + ' ' + x.it.uraian + ' (sisa Rp ' + Number(x.it.sisa).toLocaleString('id-ID') + ')')); coa.append(w); });
+            };
+            const bCocok = el('button', 'margin-top:8px;border:0;background:#0071e3;color:#fff;border-radius:8px;padding:6px 12px;cursor:pointer;font:12px sans-serif', 'Cocokkan ulang supplier & COA'); bCocok.type = 'button'; bCocok.onclick = () => { segarSup(); segarCoa(); };
+            kartu.append(sup, coa, bCocok);
+            const rincian = (h.rincian || []).filter(x => x.nama).map(x => x.nama + ' (' + Number(x.jumlah).toLocaleString('id-ID') + ')').join('; ');
+            if (rincian) kartu.append(el('div', 'margin-top:8px;font-size:11px;color:#64748b', 'Rincian terbaca: ' + rincian));
+            kartu.append(el('div', 'margin-top:4px;font-size:11px;color:#64748b', 'Keyakinan Jarwo: ' + Math.round((h.keyakinan || 0) * 100) + '%. Selalu periksa sebelum disimpan.'));
+            panelBaca.append(kartu); await segarSup(); await segarCoa();
+        }
+        const ambilDraf = () => ({ penyedia: f.penyedia && f.penyedia.value, npwp: f.npwp && f.npwp.value, tanggal: f.tanggal && f.tanggal.value, total: Number(f.total && f.total.value) || 0, uraian: f.uraian && f.uraian.value, coa: pilihCoa });
+
         const bPilih = btn('Pilih berkas…', '#0071e3', () => input.click());
+        const bBaca = btn('Analisis dengan Jarwo', '#7c3aed', async () => {
+            if (sibuk) return; if (!A) { lapor('✗ Modul analisis tidak termuat. Perbarui ekstensi lalu F5 tab SAKTI.', '#b91c1c'); return; }
+            sibuk = true; bBaca.disabled = true;
+            try {
+                const h = await siapkan(); lapor('Jarwo membaca ' + h.file.name + '…');
+                const r = await A.analisis(h.file); bacaan = r.hasil;
+                lapor('✓ Jarwo selesai membaca. Sisa jatah analisis tanpa login: ' + r.sisa + ' dokumen (per 5 jam).', '#15803d'); await tampilkanBacaan(bacaan);
+            } catch (e) { lapor('✗ ' + e.message + ' Anda tetap bisa mengisi manual.', '#b91c1c'); }
+            sibuk = false; bBaca.disabled = false;
+        });
+        const bManual = btn('Isi manual', '#64748b', async () => { bacaan = { penyedia: '', npwp: '', tanggal: '', total: 0, uraian: '', rincian: [], keyakinan: 0 }; await tampilkanBacaan(bacaan); });
         const bPasang = btn('Gabung & pasang ke SAKTI', '#16a34a', async () => {
             if (sibuk) return; sibuk = true; bPasang.disabled = true;
             try {
                 const h = await siapkan();
-                status.style.color = '#15803d'; status.textContent = '✓ ' + h.file.name + ': ' + h.halaman + ' halaman, ' + h.mb.toFixed(2) + ' MB' + (h.besar ? ' (cukup besar; bila SAKTI menolak, kecilkan foto)' : '') + '. ' + K.pasangKeSakti(h.file) + '. Lanjutkan dengan menekan tombol unggah/simpan di SAKTI.';
-            } catch (e) { status.style.color = '#b91c1c'; status.textContent = '✗ ' + e.message; }
+                const sebelum = [...document.querySelectorAll('.ui-dialog')].filter(SK.terlihat);
+                const pesan = await K.pasangKeSakti(h.file);
+                const draf = ambilDraf(); try { await chrome.storage.local.set({ draftKuitansi: Object.assign({}, draf, { berkas: h.file.name, waktu: new Date().toISOString() }) }); } catch (e) { }
+                lapor('✓ ' + h.file.name + ': ' + h.halaman + ' halaman, ' + h.mb.toFixed(2) + ' MB. ' + pesan + '. Menunggu popup SAKTI…', '#15803d');
+                const pop = await K.tungguPopupBaru(sebelum, 15000);
+                if (pop) {
+                    let struktur = ''; try { struktur = JSON.stringify(SK.pindai(), null, 1); } catch (e) { struktur = 'gagal memindai: ' + e.message; }
+                    lapor('✓ Popup SAKTI muncul: "' + SK.bersih(pop.textContent, 120) + '". Pengisian otomatis popup ini dibuat di tahap berikutnya; sementara isi manual dengan data di atas. Tombol di bawah menyalin struktur popup untuk saya.', '#15803d');
+                    const bs = btn('Salin struktur popup', '#0071e3', () => { const t = document.createElement('textarea'); t.value = struktur; document.body.appendChild(t); t.select(); try { document.execCommand('copy'); bs.textContent = 'Tersalin'; } catch (e) { } t.remove(); });
+                    status.append(el('div', 'margin-top:6px'), bs);
+                } else lapor('✓ ' + h.file.name + ' terpasang. Popup SAKTI belum terlihat dalam 15 detik; lanjutkan manual di SAKTI.', '#15803d');
+            } catch (e) { lapor('✗ ' + e.message, '#b91c1c'); }
             sibuk = false; bPasang.disabled = false;
         });
-        const bUnduh = btn('Unduh PDF gabungan', '#64748b', async () => {
-            try { const h = await siapkan(); const u = URL.createObjectURL(h.file), a = document.createElement('a'); a.href = u; a.download = h.file.name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 4000); status.style.color = '#15803d'; status.textContent = '✓ ' + h.file.name + ': ' + h.halaman + ' halaman, ' + h.mb.toFixed(2) + ' MB diunduh.'; }
-            catch (e) { status.style.color = '#b91c1c'; status.textContent = '✗ ' + e.message; }
+        const bUnduh = btn('Unduh PDF gabungan', '#94a3b8', async () => {
+            try { const h = await siapkan(); const u = URL.createObjectURL(h.file), a = document.createElement('a'); a.href = u; a.download = h.file.name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 4000); lapor('✓ ' + h.file.name + ': ' + h.halaman + ' halaman, ' + h.mb.toFixed(2) + ' MB diunduh.', '#15803d'); }
+            catch (e) { lapor('✗ ' + e.message, '#b91c1c'); }
         });
         gambar();
-        root.append(bPilih, input, daftar, nama, gd, bPasang, bUnduh, status);
+        root.append(bPilih, input, daftar, nama, bBaca, bManual, panelBaca, gd, bPasang, bUnduh, status);
     }
 })();

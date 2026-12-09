@@ -37,6 +37,12 @@ chrome.runtime.onMessage.addListener((msg, sender, balas) => {
             try { const tabs = await chrome.tabs.query({ url: 'https://*.github.io/*' }); tabs.forEach(t => chrome.tabs.sendMessage(t.id, msg).catch(() => { })); } catch (e) { }
             if (msg.status === 'sukses' || msg.status === 'galat') { await kembaliKeSimab(msg.reqId); }
             balas({ ok: true });
+        } else if (msg && msg.type === 'jarwo-baca') {
+            try {
+                const r = await fetch('https://iqedxrjcosorjwsawowk.supabase.co/functions/v1/jarwo-baca', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ berkas: msg.berkas, mime: msg.mime }) });
+                const j = await r.json().catch(() => ({}));
+                balas(r.ok ? { hasil: j.hasil, sisa: j.sisa } : { error: j.error || ('Jarwo menjawab ' + r.status) });
+            } catch (e) { balas({ error: 'Tidak bisa menghubungi Jarwo: ' + (e.message || e) }); }
         } else if (msg && msg.type === 'reload-ekstensi' && sender.tab) {
             balas({ ok: true }); setTimeout(() => chrome.runtime.reload(), 400);     // dipicu tombol Perbarui di halaman Add-on SiMAB
         } else if (msg && msg.type === 'sakti-hasil' && sender.tab) {
