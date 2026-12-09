@@ -51,5 +51,32 @@
         const daftar = fa.item.filter(it => { const t = [it.kegiatan, it.kro, it.akun, it.akunNama, it.item, it.uraian].join(' ').toLowerCase(); return kata2.every(w => t.includes(w)); }).slice(0, 30).map(it => ({ it, skor: 1 }));
         return { tahun, ada: true, daftar };
     }
-    self.__skAnalisis = { analisis, cocokSupplier, cocokCoa, cariCoa, skor };
+    // Uraian SPBy mengikuti nama akun: "Belanja barang untuk keperluan perkantoran berupa pembelian ..."
+    function susunUraian(it, dasar) {
+        let nm = String(it.akunNama || '').trim().replace(/^Belanja\s+/i, '').toLowerCase();
+        const awal = /^521/.test(it.akun) ? 'Belanja barang untuk ' + nm : 'Belanja ' + nm;
+        const isi = String(dasar || '').trim().replace(/^belanja[^,.]*?\bberupa\s+/i, '').replace(/[.\s]+$/, '');
+        return isi ? awal + ' berupa ' + isi : awal;
+    }
+    // Petunjuk pemilihan detail di SAKTI (urutan di antara detail kembar, lokasi RO/komponen/sub) dari satu item FA Detail.
+    async function buatJob(draf, opsi) {
+        const d = await P.bacaData(), it = draf.coa;
+        const fa = (d.fa || {})[opsi.tahun] || { item: [] };
+        const nm = s => String(s || '').toLowerCase().replace(/^\s*\d+\s*[-.]\s*/, '').replace(/\(\s*pagu dana[^)]*\)/g, '').replace(/[^a-z0-9]+/g, '');
+        const kembar = fa.item.filter(x => x.akun === it.akun && x.kegiatan === it.kegiatan && x.kro === it.kro && nm(x.uraian) === nm(it.uraian)).sort((p, q) => String(p.item).localeCompare(String(q.item)));
+        const seg = String(it.kegiatan).split('.'), hariIni = new Date().toISOString().slice(0, 10);
+        let tgl = String(draf.tanggal || '').slice(0, 10); if (!/^\d{4}-\d{2}-\d{2}$/.test(tgl) || tgl > hariIni || tgl.slice(0, 4) !== hariIni.slice(0, 4)) tgl = hariIni;
+        const ro = String(it.ro || '').split('.').pop();
+        const lok = { ro, komp: it.komponen, sub: it.subkomponen, roNama: '', subNama: '' };
+        const jumlah = Math.round(Number(draf.total) || 0);
+        const det = { jumlah, petunjukItem: it.uraian, ordinal: Math.max(0, kembar.findIndex(x => x.item === it.item)), kembar: kembar.length || 1, lok, selaluCek: it.akun === '521115' };
+        return {
+            tanggal: tgl, jenis: opsi.jenis === 'TUP' ? 'TUP' : 'UP', sumberDana: opsi.sd || 'RM', program: seg.slice(0, 3).join('.'), noRegister: '00000001',
+            namaWP: String(draf.penyedia || '').trim(), npwp: String(opsi.npwp || ''), uraian: String(draf.uraian || '').trim(),
+            aktifitas: seg[3], kro: it.kro, lokasi: '22.51', akun: it.akun, jumlah, jumlahTotal: jumlah, details: [det],
+            itemUraian: '', itemPagu: 0, petunjukItem: det.petunjukItem, ordinal: det.ordinal, kembar: det.kembar, lok,
+            interkoneksi: '', selaluCek: det.selaluCek, simpanAkhir: true, bast: false, potongan: []
+        };
+    }
+    self.__skAnalisis = { susunUraian, buatJob, analisis, cocokSupplier, cocokCoa, cariCoa, skor };
 })();

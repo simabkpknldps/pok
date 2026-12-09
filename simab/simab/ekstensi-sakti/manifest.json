@@ -1,12 +1,12 @@
 {
   "manifest_version": 3,
   "name": "SiMAB - Deteksi Sesi SAKTI",
-  "version": "0.14.1",
+  "version": "0.15.0",
   "description": "Memberi tahu SiMAB bila tab SAKTI sedang terbuka dan sudah login; mengisi form SAKTI atas perintah SiMAB; menjalankan TTE Eksternal di Satu Kemenkeu atas perintah SiMAB. Tidak membaca atau menyimpan kata sandi/PIN.",
   "permissions": [
     "storage",
     "tabs",
-    "unlimitedStorage"
+    "unlimitedStorage", "identity"
   ],
   "action": {
     "default_title": "SiMAB - Deteksi Sesi SAKTI"
@@ -62,6 +62,6 @@
     }
   ],
   "host_permissions": [
-    "https://iqedxrjcosorjwsawowk.supabase.co/*"
+    "https://iqedxrjcosorjwsawowk.supabase.co/*", "https://www.googleapis.com/*"
   ]
 }

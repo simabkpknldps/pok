@@ -127,12 +127,25 @@
         root.append(el('p', 'color:#475569;margin:6px 0 10px', 'Pilih satu atau beberapa berkas (PDF atau foto); digabung jadi satu PDF di komputer ini. Jarwo bisa membaca isinya untuk mengisi supplier, COA, uraian, jumlah, dan tanggal. Tanpa Jarwo pun berkas tetap bisa dipasang ke SAKTI.'));
         if (!K) { root.append(el('p', 'color:#b91c1c', 'Modul kuitansi tidak termuat. Perbarui ekstensi lalu F5 tab SAKTI.')); return; }
         const input = document.createElement('input'); input.type = 'file'; input.multiple = true; input.accept = '.pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/*'; input.style.display = 'none';
-        let berkas = [], hasil = null, bacaan = null, pilihCoa = null;
+        let berkas = [], hasil = null, bacaan = null, pilihCoa = null, supNpwp = '', dasarUraian = '', uraianOto = '', tahunCoa = new Date().getFullYear();
         const daftar = el('div', 'margin:8px 0;font-size:12px;color:#0f172a');
         const nama = document.createElement('input'); nama.type = 'text'; nama.placeholder = 'Nama berkas PDF (tanpa .pdf)'; nama.value = 'Kuitansi'; nama.style.cssText = 'width:100%;box-sizing:border-box;padding:6px 8px;border:1px solid #cbd5e1;border-radius:6px;margin:4px 0 8px';
         const status = el('div', 'font-size:12px;line-height:1.5;margin-top:8px;color:#334155');
         const panelBaca = el('div', 'margin-top:10px');
-        const gd = el('label', 'display:flex;gap:6px;align-items:center;margin:8px 0;font-size:12px;color:#94a3b8'); const cb = document.createElement('input'); cb.type = 'checkbox'; cb.disabled = true; gd.append(cb, el('span', '', 'Simpan juga ke Google Drive saya (opsional, perlu login Google; segera hadir)'));
+        const cbDrive = document.createElement('input'); cbDrive.type = 'checkbox';
+        const gd = el('div', 'margin:8px 0;font-size:12px;color:#334155');
+        const gdBaris = el('label', 'display:flex;gap:6px;align-items:center'); gdBaris.append(cbDrive, el('span', '', 'Simpan juga ke Google Drive saya (opsional)'));
+        const gdIsi = el('div', 'margin:6px 0 0 20px;display:none');
+        const cid = document.createElement('input'); cid.type = 'text'; cid.placeholder = 'Client ID Google (….apps.googleusercontent.com)'; cid.style.cssText = 'width:100%;box-sizing:border-box;padding:6px 8px;border:1px solid #cbd5e1;border-radius:6px;font:12px sans-serif';
+        const gdInfo = el('div', 'margin-top:4px;color:#64748b;word-break:break-all'), gdStatus = el('div', 'margin-top:4px');
+        const bHub = btn('Hubungkan Google Drive', '#0071e3', async () => {
+            const r = await new Promise((ok) => { try { chrome.runtime.sendMessage({ type: 'drive-login', clientId: cid.value }, (x) => ok(x || { error: 'Ekstensi tidak menjawab.' })); } catch (e) { ok({ error: e.message }); } });
+            gdStatus.style.color = r.error ? '#b91c1c' : '#15803d'; gdStatus.textContent = r.error ? '✗ ' + r.error : '✓ Terhubung ke Google Drive.';
+        });
+        gdIsi.append(cid, gdInfo, bHub, gdStatus); gd.append(gdBaris, gdIsi);
+        const segarDrive = () => { gdIsi.style.display = cbDrive.checked ? 'block' : 'none'; try { chrome.storage.local.set({ driveAktif: cbDrive.checked }); } catch (e) { } };
+        cbDrive.onchange = segarDrive;
+        try { chrome.runtime.sendMessage({ type: 'drive-info' }, (x) => { if (!x) return; cid.value = x.clientId || ''; gdInfo.textContent = 'Tambahkan alamat ini sebagai "Authorized redirect URI" pada OAuth client (tipe Web application): ' + x.redirect; if (x.terhubung) { gdStatus.style.color = '#15803d'; gdStatus.textContent = '✓ Terhubung.'; } }); chrome.storage.local.get(['driveAktif'], (v) => { if (v && v.driveAktif) { cbDrive.checked = true; segarDrive(); } }); } catch (e) { }
         const lapor = (t, warna) => { status.style.color = warna || '#334155'; status.textContent = t; };
         const gambar = () => {
             daftar.textContent = '';
@@ -163,11 +176,14 @@
                 if (!m.ada) { sup.append(el('span', 'color:#92400e', 'Daftar supplier belum dipetakan (menu Mapping Supplier).')); return; }
                 if (!m.daftar.length) { sup.append(el('span', 'color:#92400e', 'Tidak ada supplier yang mirip di daftar SAKTI Anda; perlu didaftarkan dulu.')); return; }
                 sup.append(el('div', 'color:#475569', 'Supplier mirip di SAKTI (klik untuk memakai):'));
-                m.daftar.forEach(x => { const c = el('button', 'display:block;width:100%;text-align:left;border:1px solid #cbd5e1;background:#fff;border-radius:6px;padding:4px 8px;margin-top:3px;cursor:pointer;font:12px sans-serif', x.nama + (x.npwp ? ' · ' + x.npwp : '') + (x.skor >= 2 ? '  ✓ NPWP sama' : '')); c.type = 'button'; c.onclick = () => { f.penyedia.value = x.nama; if (x.npwp) f.npwp.value = x.npwp; }; sup.append(c); });
+                m.daftar.forEach(x => { const c = el('button', 'display:block;width:100%;text-align:left;border:1px solid #cbd5e1;background:#fff;border-radius:6px;padding:4px 8px;margin-top:3px;cursor:pointer;font:12px sans-serif', x.nama + (x.npwp ? ' · ' + x.npwp : '') + (x.skor >= 2 ? '  ✓ NPWP sama' : '')); c.type = 'button'; c.onclick = () => { f.penyedia.value = x.nama; if (x.npwp) f.npwp.value = x.npwp; supNpwp = x.skor >= 2 ? (x.npwp || '') : ''; }; sup.append(c); });
+                if (m.daftar[0].skor >= 2) { f.penyedia.value = m.daftar[0].nama; supNpwp = m.daftar[0].npwp || ''; } else supNpwp = '';
             };
-            const tampilCoa = (m, wadah) => {
+            dasarUraian = h.uraian || ''; uraianOto = '';
+            const terapkanUraian = () => { if (!pilihCoa) return; const u = f.uraian.value.trim(); if (!u || u === uraianOto || u === dasarUraian) { uraianOto = A.susunUraian(pilihCoa, dasarUraian); f.uraian.value = uraianOto; } };
+            const tampilCoa = (m, wadah) => { tahunCoa = m.tahun || tahunCoa;
                 wadah.textContent = '';
-                m.daftar.forEach((x, i) => { const w = el('label', 'display:flex;gap:6px;align-items:flex-start;border:1px solid #cbd5e1;background:#fff;border-radius:6px;padding:5px 8px;margin-top:3px;cursor:pointer'); const r = document.createElement('input'); r.type = 'radio'; r.name = 'sk-coa'; r.onchange = () => { pilihCoa = x.it; }; if (pilihCoa && pilihCoa === x.it) r.checked = true; else if (!pilihCoa && i === 0) { r.checked = true; pilihCoa = x.it; }
+                m.daftar.forEach((x, i) => { const w = el('label', 'display:flex;gap:6px;align-items:flex-start;border:1px solid #cbd5e1;background:#fff;border-radius:6px;padding:5px 8px;margin-top:3px;cursor:pointer'); const r = document.createElement('input'); r.type = 'radio'; r.name = 'sk-coa'; r.onchange = () => { pilihCoa = x.it; terapkanUraian(); }; if (pilihCoa && pilihCoa === x.it) r.checked = true; else if (!pilihCoa && i === 0) { r.checked = true; pilihCoa = x.it; }
                     w.append(r, el('span', '', x.it.kegiatan + '.' + x.it.kro + ' · ' + x.it.akun + ' ' + x.it.akunNama + ' · ' + x.it.item + ' ' + x.it.uraian + ' (sisa Rp ' + Number(x.it.sisa).toLocaleString('id-ID') + ')')); wadah.append(w); });
             };
             const hasilCoa = el('div', ''), hasilCari = el('div', '');
@@ -176,13 +192,16 @@
                 const m = await A.cocokCoa({ uraian: f.uraian.value, rincian: h.rincian, total: Number(f.total.value) || 0, tanggal: f.tanggal.value });
                 if (!m.ada) { coa.append(el('span', 'color:#92400e', 'FA Detail tahun ' + m.tahun + ' belum diimpor (menu Mapping COA).')); return; }
                 coa.append(el('div', 'color:#475569', m.daftar.length ? 'COA yang mirip (TA ' + m.tahun + ', pilih satu):' : 'Tidak ada item COA yang mirip. Cari manual di bawah.'));
-                coa.append(hasilCoa); tampilCoa(m, hasilCoa);
+                coa.append(hasilCoa); tampilCoa(m, hasilCoa); terapkanUraian();
                 const cari = document.createElement('input'); cari.type = 'search'; cari.placeholder = 'Cari COA: kode akun, kegiatan, atau uraian…'; cari.style.cssText = 'display:block;width:100%;box-sizing:border-box;padding:6px 8px;border:1px solid #cbd5e1;border-radius:6px;font:13px sans-serif;margin-top:8px';
-                let tmr = null; cari.oninput = () => { clearTimeout(tmr); tmr = setTimeout(async () => { const q = await A.cariCoa(cari.value); hasilCari.textContent = ''; if (!cari.value.trim()) return; if (!q.daftar.length) { hasilCari.append(el('div', 'color:#92400e;margin-top:4px', 'Tidak ditemukan.')); return; } pilihCoa = null; hasilCoa.textContent = ''; tampilCoa(q, hasilCari); }, 250); };
+                let tmr = null; cari.oninput = () => { clearTimeout(tmr); tmr = setTimeout(async () => { const q = await A.cariCoa(cari.value); hasilCari.textContent = ''; if (!cari.value.trim()) return; if (!q.daftar.length) { hasilCari.append(el('div', 'color:#92400e;margin-top:4px', 'Tidak ditemukan.')); return; } pilihCoa = null; hasilCoa.textContent = ''; tampilCoa(q, hasilCari); terapkanUraian(); }, 250); };
                 coa.append(cari, hasilCari);
             };
             const bCocok = el('button', 'margin-top:8px;border:0;background:#0071e3;color:#fff;border-radius:8px;padding:6px 12px;cursor:pointer;font:12px sans-serif', 'Cocokkan ulang supplier & COA'); bCocok.type = 'button'; bCocok.onclick = () => { segarSup(); segarCoa(); };
-            kartu.append(sup, coa, bCocok);
+            const sel = (opsi) => { const e = document.createElement('select'); e.style.cssText = 'padding:5px 8px;border:1px solid #cbd5e1;border-radius:6px;font:12px sans-serif;margin-right:6px'; opsi.forEach(o => { const p = document.createElement('option'); p.value = p.textContent = o; e.appendChild(p); }); return e; };
+            f.sd = sel(['RM', 'PNBP']); f.jenis = sel(['UP', 'TUP']);
+            const baris2 = el('div', 'margin-top:8px;font-size:12px;color:#475569', 'Sumber dana: '); baris2.append(f.sd, el('span', '', 'Jenis: '), f.jenis);
+            kartu.append(sup, coa, bCocok, baris2);
             const rincian = (h.rincian || []).filter(x => x.nama).map(x => x.nama + ' (' + Number(x.jumlah).toLocaleString('id-ID') + ')').join('; ');
             if (rincian) kartu.append(el('div', 'margin-top:8px;font-size:11px;color:#64748b', 'Rincian terbaca: ' + rincian));
             kartu.append(el('div', 'margin-top:4px;font-size:11px;color:#64748b', 'Keyakinan Jarwo: ' + Math.round((h.keyakinan || 0) * 100) + '%. Selalu periksa sebelum disimpan.'));
@@ -222,11 +241,45 @@
             } catch (e) { lapor('✗ ' + e.message, '#b91c1c'); }
             sibuk = false; bPasang.disabled = false;
         });
+        const bSimpan = btn('Simpan ke SAKTI', '#dc2626', async () => {
+            if (sibuk) return;
+            const d = ambilDraf(), R = self.__skRunner;
+            const salah = !R ? 'Modul pengisi SAKTI tidak termuat.' : !bacaan ? 'Analisis atau isi manual dulu.' : !d.penyedia ? 'Supplier belum diisi.' : !d.coa ? 'COA belum dipilih.' : !(d.total > 0) ? 'Jumlah belum diisi.' : !d.uraian ? 'Uraian belum diisi.' : !d.tanggal ? 'Tanggal belum diisi.' : d.total > Number(d.coa.sisa) ? 'Jumlah Rp ' + d.total.toLocaleString('id-ID') + ' melebihi sisa pagu item (Rp ' + Number(d.coa.sisa).toLocaleString('id-ID') + ').' : '';
+            if (salah) { lapor('✗ ' + salah, '#b91c1c'); return; }
+            sibuk = true; bSimpan.disabled = true; let akhir = null;
+            try {
+                const h = await siapkan();
+                const job = await A.buatJob(d, { tahun: tahunCoa, sd: f.sd.value, jenis: f.jenis.value, npwp: supNpwp });
+                job.__sebelumSimpan = async () => K.pasangKeSakti(h.file);
+                lapor('Mengisi form SAKTI… jangan klik apa pun di halaman sampai selesai.');
+                await R.proses(job, 'lokal', (o) => { akhir = o; if (o.status === 'jalan' && o.pesan) lapor(o.pesan); });
+                if (!akhir || akhir.status !== 'sukses') {
+                    const baris = akhir && akhir.status === 'butuh-wp' ? 'Supplier "' + (akhir.nama || d.penyedia) + '" belum terdaftar di SAKTI. Daftarkan dulu di Referensi Wajib Pajak.' : (akhir && akhir.pesan) || 'Proses berhenti tanpa keterangan.';
+                    lapor('✗ ' + baris + (akhir && akhir.status === 'ragu' ? ' (hasil belum pasti; periksa SAKTI sebelum mengulang agar tidak ganda)' : ''), '#b91c1c');
+                    if (akhir && akhir.log) { const bl = btn('Salin log', '#64748b', () => { const t = document.createElement('textarea'); t.value = akhir.log; document.body.appendChild(t); t.select(); try { document.execCommand('copy'); bl.textContent = 'Tersalin'; } catch (e) { } t.remove(); }); status.append(el('div', 'margin-top:6px'), bl); }
+                } else {
+                    let pesan = '✓ Tersimpan di SAKTI' + (akhir.spby ? ' (SPBy-' + akhir.spby + ')' : '') + (akhir.nomor ? ', No. ' + akhir.nomor : '') + '.';
+                    if (job.__dokGagal) pesan += ' Dokumen belum terpasang di SAKTI (' + job.__dokGagal + '); unggah manual.';
+                    lapor(pesan, '#15803d');
+                    try { const s0 = await chrome.storage.local.get(['riwayatKuitansi']); const rw = s0.riwayatKuitansi || []; rw.unshift({ waktu: new Date().toISOString(), spby: akhir.spby || '', nomor: akhir.nomor || '', penyedia: d.penyedia, total: d.total, uraian: d.uraian, akun: d.coa.akun, item: d.coa.item, berkas: h.file.name }); await chrome.storage.local.set({ riwayatKuitansi: rw.slice(0, 500) }); } catch (e) { }
+                    if (cbDrive.checked) {
+                        status.append(el('div', 'margin-top:4px', 'Mengunggah ke Google Drive…'));
+                        const bersihNama = (t) => String(t || '').replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80);
+                        const nm = (d.tanggal || '') + ' ' + bersihNama(d.penyedia) + (akhir.spby ? ' SPBy-' + akhir.spby : '') + '.pdf';
+                        const b64 = await new Promise((ok) => { const fr = new FileReader(); fr.onload = () => ok(String(fr.result).split(',')[1]); fr.readAsDataURL(h.file); });
+                        const r = await new Promise((ok) => { try { chrome.runtime.sendMessage({ type: 'drive-upload', nama: nm, folder: ['SiMAB Kuitansi', String((d.tanggal || '').slice(0, 4) || new Date().getFullYear())], berkas: b64 }, (x) => ok(x || { error: 'Ekstensi tidak menjawab.' })); } catch (e) { ok({ error: e.message }); } });
+                        if (r.error) status.append(el('div', 'margin-top:4px;color:#b91c1c', '✗ Drive: ' + r.error));
+                        else { const a = el('a', 'color:#0071e3', 'Buka di Drive'); a.href = r.link; a.target = '_blank'; a.rel = 'noopener'; status.append(el('div', 'margin-top:4px;color:#15803d', '✓ Tersimpan di Google Drive: ' + nm + ' · '), a); }
+                    }
+                }
+            } catch (e) { lapor('✗ ' + e.message, '#b91c1c'); }
+            sibuk = false; bSimpan.disabled = false;
+        });
         const bUnduh = btn('Unduh PDF gabungan', '#94a3b8', async () => {
             try { const h = await siapkan(); const u = URL.createObjectURL(h.file), a = document.createElement('a'); a.href = u; a.download = h.file.name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 4000); lapor('✓ ' + h.file.name + ': ' + h.halaman + ' halaman, ' + h.mb.toFixed(2) + ' MB diunduh.', '#15803d'); }
             catch (e) { lapor('✗ ' + e.message, '#b91c1c'); }
         });
         gambar();
-        root.append(bPilih, input, daftar, nama, bBaca, bManual, panelBaca, gd, bPasang, bUnduh, status);
+        root.append(bPilih, input, daftar, nama, bBaca, bManual, panelBaca, gd, bSimpan, bPasang, bUnduh, status);
     }
 })();

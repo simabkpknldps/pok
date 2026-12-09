@@ -43,6 +43,13 @@ chrome.runtime.onMessage.addListener((msg, sender, balas) => {
                 const j = await r.json().catch(() => ({}));
                 balas(r.ok ? { hasil: j.hasil, sisa: j.sisa } : { error: j.error || ('Jarwo menjawab ' + r.status) });
             } catch (e) { balas({ error: 'Tidak bisa menghubungi Jarwo: ' + (e.message || e) }); }
+        } else if (msg && msg.type === 'drive-info') {
+            const s = await chrome.storage.local.get(['driveClientId', 'driveToken', 'driveExp']);
+            balas({ redirect: chrome.identity.getRedirectURL(), clientId: s.driveClientId || '', terhubung: !!(s.driveToken && s.driveExp > Date.now()) });
+        } else if (msg && msg.type === 'drive-login') {
+            try { await driveMasuk(msg.clientId, true); balas({ ok: true }); } catch (e) { balas({ error: String((e && e.message) || e) }); }
+        } else if (msg && msg.type === 'drive-upload') {
+            try { balas(await driveUnggah(msg)); } catch (e) { balas({ error: String((e && e.message) || e) }); }
         } else if (msg && msg.type === 'reload-ekstensi' && sender.tab) {
             balas({ ok: true }); setTimeout(() => chrome.runtime.reload(), 400);     // dipicu tombol Perbarui di halaman Add-on SiMAB
         } else if (msg && msg.type === 'sakti-hasil' && sender.tab) {
@@ -90,4 +97,46 @@ async function mulaiTte(msg, sender) {
         await chrome.tabs.sendMessage(tab.id, { type: 'tte-jalankan', job: msg.job, reqId: msg.reqId });
         return { ok: true };
     } catch (e) { return { ok: false, pesan: 'Gagal memulai TTE: ' + (e.message || e) }; }
+}
+
+
+// ===== Google Drive pengguna (opsional): login OAuth implisit, hanya akses berkas buatan ekstensi (scope drive.file) =====
+async function driveMasuk(clientId, interaktif) {
+    const s = await chrome.storage.local.get(['driveClientId']);
+    const id = (clientId || s.driveClientId || '').trim();
+    if (!id) throw new Error('Client ID Google belum diisi.');
+    const u = 'https://accounts.google.com/o/oauth2/v2/auth?' + new URLSearchParams({ client_id: id, response_type: 'token', redirect_uri: chrome.identity.getRedirectURL(), scope: 'https://www.googleapis.com/auth/drive.file', prompt: interaktif ? 'consent' : 'none' });
+    let url; try { url = await chrome.identity.launchWebAuthFlow({ url: u, interactive: !!interaktif }); } catch (e) { throw new Error(interaktif ? 'Login Google dibatalkan atau ditolak: ' + (e.message || e) : 'Sesi Google habis. Hubungkan ulang Google Drive.'); }
+    const p = new URLSearchParams(String(url || '').split('#')[1] || '');
+    if (!p.get('access_token')) throw new Error('Google tidak memberi token (' + (p.get('error') || 'tanpa keterangan') + ').');
+    await chrome.storage.local.set({ driveClientId: id, driveToken: p.get('access_token'), driveExp: Date.now() + (Number(p.get('expires_in')) || 3600) * 1000 - 60000 });
+    return p.get('access_token');
+}
+async function driveToken() {
+    const s = await chrome.storage.local.get(['driveToken', 'driveExp']);
+    if (s.driveToken && s.driveExp > Date.now()) return s.driveToken;
+    return await driveMasuk('', false);
+}
+async function driveApi(token, path, init) {
+    const r = await fetch('https://www.googleapis.com' + path, Object.assign({}, init, { headers: Object.assign({ Authorization: 'Bearer ' + token }, (init && init.headers) || {}) }));
+    const t = await r.text(); let j = {}; try { j = JSON.parse(t); } catch (e) { }
+    if (!r.ok) throw new Error('Google Drive menjawab ' + r.status + ': ' + ((j.error && j.error.message) || t.slice(0, 120)));
+    return j;
+}
+async function driveFolder(token, nama, induk) {
+    const q = "name='" + nama.replace(/'/g, "\\'") + "' and mimeType='application/vnd.google-apps.folder' and trashed=false and '" + (induk || 'root') + "' in parents";
+    const c = await driveApi(token, '/drive/v3/files?fields=files(id)&q=' + encodeURIComponent(q));
+    if (c.files && c.files[0]) return c.files[0].id;
+    const n = await driveApi(token, '/drive/v3/files?fields=id', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: nama, mimeType: 'application/vnd.google-apps.folder', parents: [induk || 'root'] }) });
+    return n.id;
+}
+async function driveUnggah(m) {
+    const token = await driveToken();
+    let induk = null; for (const f of (m.folder || [])) induk = await driveFolder(token, f, induk);
+    const batas = 'simab' + Date.now(), meta = JSON.stringify({ name: m.nama, parents: induk ? [induk] : undefined, mimeType: 'application/pdf' });
+    const bin = Uint8Array.from(atob(m.berkas), c => c.charCodeAt(0));
+    const enc = new TextEncoder(), a = enc.encode('--' + batas + '\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n' + meta + '\r\n--' + batas + '\r\nContent-Type: application/pdf\r\n\r\n'), z = enc.encode('\r\n--' + batas + '--');
+    const badan = new Uint8Array(a.length + bin.length + z.length); badan.set(a, 0); badan.set(bin, a.length); badan.set(z, a.length + bin.length);
+    const j = await driveApi(token, '/upload/drive/v3/files?uploadType=multipart&fields=id,webViewLink', { method: 'POST', headers: { 'Content-Type': 'multipart/related; boundary=' + batas }, body: badan });
+    return { id: j.id, link: j.webViewLink || ('https://drive.google.com/file/d/' + j.id + '/view') };
 }
