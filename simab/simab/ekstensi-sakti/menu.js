@@ -13,9 +13,11 @@
         const cetak = semua.find(b => /^\s*Cetak\s*$/i.test(b.textContent));
         const hapus = semua.find(b => /^\s*Hapus\s*$/i.test(b.textContent));
         const acuan = cetak || hapus; if (!acuan) return;
+        // Cetak adalah tombol-belah (p-splitbutton): sisipkan di luar pembungkusnya, bukan di dalamnya, supaya jarak antartombol mengikuti SAKTI.
+        const pembungkus = (b) => b.closest('p-splitbutton, .ui-splitbutton') || b;
         let t = document.getElementById(ID_TOMBOL);
         if (t && t.isConnected) {
-            if (cetak && t.nextElementSibling !== cetak && t.parentNode === cetak.parentNode) cetak.parentNode.insertBefore(t, cetak);
+            if (cetak) { const w = pembungkus(cetak); if (t.nextElementSibling !== w && t.parentNode === w.parentNode) w.parentNode.insertBefore(t, w); }
             return;
         }
         t = acuan.cloneNode(true); t.id = ID_TOMBOL; t.type = 'button'; t.removeAttribute('disabled');
@@ -25,7 +27,8 @@
         const label = t.querySelector('.ui-button-text');
         if (label) label.textContent = 'SiMAB'; else { t.textContent = ''; const s = document.createElement('span'); s.textContent = 'SiMAB'; t.appendChild(s); }
         t.onclick = (e) => { e.preventDefault(); e.stopPropagation(); buka(); };
-        if (cetak) cetak.parentNode.insertBefore(t, cetak); else hapus.parentNode.insertBefore(t, hapus.nextSibling);
+        t.style.marginRight = '6px';
+        if (cetak) { const w = pembungkus(cetak); w.parentNode.insertBefore(t, w); } else { const w = pembungkus(hapus); w.parentNode.insertBefore(t, w.nextSibling); }
     }
     let tunda = null;
     new MutationObserver(() => { clearTimeout(tunda); tunda = setTimeout(pasangTombol, 400); }).observe(document.documentElement, { childList: true, subtree: true });
