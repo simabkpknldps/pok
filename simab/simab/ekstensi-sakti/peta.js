@@ -62,66 +62,112 @@
     }
 
     // ---------- COA ----------
-    const kodeDepan = (s) => { const m = String(s || '').match(/^\s*([A-Za-z0-9.]+)\s*[-–]/); return m ? m[1] : bersih(s, 12); };
-    async function petakanCoa(tahun) {
-        catat('▶ Buka halaman Mencatat Perintah Bayar');
-        if (!(await R.pastikanHalaman({}))) throw new Error('Halaman Mencatat Perintah Bayar tidak terbuka. Buka manual lalu ulangi.');
-        await tunggu(1200);
-        const satker = satkerTerdeteksi(); catat('  kode satker terdeteksi: ' + (satker || '(belum terlihat, akan dicoba dari Kode COA)'));
-        // 1. Tambah akun belanja
+    // Daftar COA SAKTI bergantung pada Sumber Dana, Aktifitas dan KRO yang dipilih di form. Karena itu pemetaan dilakukan
+    // di form Rekam yang SUDAH Anda siapkan (Jenis, Sumber Dana, Program terisi sampai Aktifitas aktif), lalu ekstensi
+    // memutar semua Aktifitas x KRO yang ada, dan di tiap kombinasi semua Akun.
+    const ddLabel = (el) => bersih((el.querySelector('.ui-dropdown-label') || {}).textContent || '', 90);
+    function cariDd(re, root) {
+        const teks = kumpulTeks(root || document);
+        return [...(root || document).querySelectorAll('p-dropdown')].filter(terlihat).find(el => re.test(SK.labelGeo(el.querySelector('input') || el, teks) || ''));
+    }
+    const ddMati = (el) => !!(el.querySelector('.ui-dropdown.ui-state-disabled') || (el.querySelector('input') || {}).disabled);
+    async function opsiDd(el) {
+        const kotak = el.querySelector('.ui-dropdown') || el;
+        klik(kotak); await tunggu(500);
+        const li = [...document.querySelectorAll('.ui-dropdown-panel .ui-dropdown-items li, .ui-dropdown-items li')].filter(terlihat);
+        return { kotak, li, teks: li.map(x => bersih(x.textContent, 90)) };
+    }
+    async function pilihOpsi(el, teks) {
+        const o = await opsiDd(el); const i = o.teks.indexOf(teks);
+        if (i < 0) { klik(o.kotak); throw new Error('Opsi "' + teks.slice(0, 40) + '" tidak ada.'); }
+        klik(o.li[i]); await tunggu(900);
+    }
+    async function bacaOpsi(el) { const o = await opsiDd(el); klik(o.kotak); await tunggu(300); return o.teks.filter(t => t && !/^--/.test(t)); }
+
+    async function petakanAkunDiForm(konteks, hasil, tahun, satker) {
         let da = dialogDengan(/Input\/Ubah Akun Belanja/i);
         if (!da) {
-            const teks = kumpulTeks(document), judul = teks.find(c => /^Detail Akun Belanja$/i.test(c.t));
-            const tb = [...document.querySelectorAll('button')].filter(b => terlihat(b) && !b.closest('.ui-dialog') && /^\s*Tambah\s*$/i.test(b.textContent) && !b.disabled)
-                .map(b => ({ b, y: b.getBoundingClientRect().top })).filter(o => !judul || o.y >= judul.y1 - 4).sort((p, q) => p.y - q.y)[0];
-            if (!tb) throw new Error('Tombol Tambah di Detail Akun Belanja tidak ditemukan.');
+            const tb = [...document.querySelectorAll('button')].filter(b => terlihat(b) && !b.closest('.ui-dialog') && /^\s*Tambah\s*$/i.test(b.textContent))
+                .map(b => ({ b, y: b.getBoundingClientRect().top })).sort((p, q) => p.y - q.y)[0];
+            if (!tb) throw new Error('Tombol Tambah (Detail Akun Belanja) tidak ditemukan.');
+            if (tb.b.disabled) throw new Error('Tombol Tambah masih nonaktif (Aktifitas/KRO/Lokasi belum lengkap).');
             klik(tb.b); da = await sampai(() => dialogDengan(/Input\/Ubah Akun Belanja/i), 6000);
             if (!da) throw new Error('Dialog Input/Ubah Akun Belanja tidak terbuka.');
             await tunggu(800);
         }
-        // 2. Daftar akun di dropdown
         const dd = da.querySelector('p-dropdown'); if (!dd) throw new Error('Dropdown Akun tidak ditemukan di dialog.');
-        const kotak = dd.querySelector('.ui-dropdown') || dd;
-        const bukaDd = async () => { klik(kotak); await tunggu(500); return [...document.querySelectorAll('.ui-dropdown-panel .ui-dropdown-items li, .ui-dropdown-items li')].filter(terlihat); };
-        const opsi = (await bukaDd()).map(li => bersih(li.textContent, 90)).filter(t => /^\d{6}/.test(t));
-        klik(kotak); await tunggu(300);
-        catat('  ' + opsi.length + ' akun belanja di dropdown: ' + opsi.slice(0, 8).map(t => t.slice(0, 6)).join(', ') + (opsi.length > 8 ? ', …' : ''));
-        if (!opsi.length) throw new Error('Daftar akun kosong.');
-        const hasil = {}; let total = 0;
-        for (const akun of opsi) {
+        const daftar = (await bacaOpsi(dd)).filter(t => /^\d{6}/.test(t));
+        catat('  ' + daftar.length + ' akun: ' + daftar.slice(0, 6).map(t => t.slice(0, 6)).join(', ') + (daftar.length > 6 ? ', …' : ''));
+        let n = 0;
+        for (const akun of daftar) {
             const kd = akun.slice(0, 6);
             try {
-                catat('▶ Akun ' + akun.slice(0, 60));
                 da = dialogDengan(/Input\/Ubah Akun Belanja/i); if (!da) throw new Error('Dialog akun hilang.');
-                const li = (await bukaDd()).find(x => bersih(x.textContent, 90) === akun); if (!li) throw new Error('Opsi akun tidak ditemukan.');
-                klik(li); await tunggu(700);
-                if (!(await tekan(da, /^Pendetailan$/i))) throw new Error('Tombol Pendetailan tidak tersedia setelah memilih akun.');
+                await pilihOpsi(da.querySelector('p-dropdown'), akun);
+                if (!(await tekan(da, /^Pendetailan$/i))) throw new Error('Tombol Pendetailan tidak tersedia.');
                 const dp = await sampai(() => dialogDengan(/Pendetailan COA/i), 6000); if (!dp) throw new Error('Dialog Pendetailan COA tidak muncul.');
                 await tunggu(800);
-                let tc = [...dp.querySelectorAll('button')].filter(terlihat).find(b => /^\.{2,}$/.test(bersih(b.textContent, 10)));
-                if (!tc) { await tekan(dp, /^Tambah$/i); await tunggu(800); tc = [...dp.querySelectorAll('button')].filter(terlihat).find(b => /^\.{2,}$/.test(bersih(b.textContent, 10))); }
+                const cariTb = () => [...dp.querySelectorAll('button')].filter(terlihat).find(b => /^\.{2,}$/.test(bersih(b.textContent, 10)));
+                let tc = cariTb(); if (!tc) { await tekan(dp, /^Tambah$/i); await tunggu(800); tc = cariTb(); }
                 if (!tc) throw new Error('Tombol "..." Kode COA tidak ditemukan.');
                 klik(tc);
                 const cari = await sampai(() => dialogDengan(/Cari Detail COA/i), 6000); if (!cari) throw new Error('Popup Cari Detail COA tidak muncul.');
                 await tunggu(1200);
                 const t = await bacaTabel(cari, 300);
-                catat('  ' + t.baris.length + ' detail COA; kolom: ' + t.kolom.join(' | '));
-                // Cari kolom Item/Pagu dari urutan: kolom tersembunyi di depan (checkbox/nomor) dilewati lewat selisih panjang.
-                const geser = Math.max(0, (t.baris[0] || []).length - t.kolom.length);
-                hasil[kd] = { akun, kolom: t.kolom, geser, baris: t.baris };
-                total += t.baris.length;
+                catat('   ' + kd + ': ' + t.baris.length + ' detail');
+                const kunci = [konteks.sumberDana, konteks.aktifitas, konteks.kro].map(x => String(x).split(/\s+-\s+/)[0].trim()).join('|') + '#' + kd;
+                hasil[kunci] = { akun, konteks, kolom: t.kolom, geser: Math.max(0, (t.baris[0] || []).length - t.kolom.length), baris: t.baris };
+                n += t.baris.length;
                 await tekan(cari, /^(Batal|Tutup|Keluar)$/i); await tunggu(700);
-                if (dialogDengan(/Cari Detail COA/i)) { const x = dialogDengan(/Cari Detail COA/i).querySelector('.ui-dialog-titlebar-close'); if (x) { klik(x); await tunggu(500); } }
+                const c2 = dialogDengan(/Cari Detail COA/i); if (c2) { const x = c2.querySelector('.ui-dialog-titlebar-close'); if (x) { klik(x); await tunggu(500); } }
                 const dp2 = dialogDengan(/Pendetailan COA/i); if (dp2) { await tekan(dp2, /^Keluar$/i); await tunggu(700); }
-                await simpanData(d => { d.coa[tahun] = d.coa[tahun] || { akun: {} }; d.coa[tahun].satker = satker || d.coa[tahun].satker || ''; d.coa[tahun].diambil = new Date().toISOString(); d.coa[tahun].akun[kd] = hasil[kd]; });
+                await simpanData(d => { d.coa[tahun] = d.coa[tahun] || { akun: {} }; d.coa[tahun].satker = satker || d.coa[tahun].satker || ''; d.coa[tahun].diambil = new Date().toISOString(); d.coa[tahun].akun[kunci] = hasil[kunci]; });
             } catch (e) {
-                catat('  ✗ ' + e.message + ' (akun ini dilewati)');
+                catat('   ✗ ' + kd + ': ' + e.message);
                 for (let i = 0; i < 3; i++) { const dlg = [...document.querySelectorAll('.ui-dialog')].filter(terlihat); const top = dlg[dlg.length - 1]; if (!top || /Input\/Ubah Akun Belanja/i.test(top.textContent)) break; if (!(await tekan(top, /^(Batal|Keluar|Tutup)$/i))) { const x = top.querySelector('.ui-dialog-titlebar-close'); if (x) klik(x); } await tunggu(600); }
             }
         }
-        da = dialogDengan(/Input\/Ubah Akun Belanja/i); if (da) { await tekan(da, /^Batal$/i); await tunggu(600); }
+        da = dialogDengan(/Input\/Ubah Akun Belanja/i); if (da) { await tekan(da, /^Batal$/i); await tunggu(700); }
+        return n;
+    }
+
+    async function petakanCoa(tahun) {
+        if (!/Mencatat Perintah Bayar/i.test(document.title) && !document.body.innerText.includes('Detail Perintah Bayar')) {
+            catat('▶ Buka halaman Mencatat Perintah Bayar');
+            if (!(await R.pastikanHalaman({}))) throw new Error('Halaman Mencatat Perintah Bayar tidak terbuka. Buka manual lalu ulangi.');
+            await tunggu(1200);
+        }
+        const satker = satkerTerdeteksi();
+        const sd = cariDd(/Sumber Dana/i), akt = cariDd(/Aktifitas/i);
+        const ringkas = () => ['Sumber Dana', 'KPPN', 'Program', 'Aktifitas', 'KRO', 'Lokasi'].map(n => { const e = cariDd(new RegExp(n, 'i')); return n + '=' + (e ? ddLabel(e) + (ddMati(e) ? ' [nonaktif]' : '') : '(tidak ada)'); }).join(' | ');
+        catat('  isian form: ' + ringkas());
+        if (!akt || ddMati(akt)) throw new Error('Dropdown Aktifitas belum aktif. Siapkan dulu form: tekan Rekam, pilih Jenis, Sumber Dana dan Program sampai Aktifitas bisa dipilih, lalu ulangi.');
+        const sumberDana = sd ? ddLabel(sd) : '?';
+        const aktList = await bacaOpsi(akt);
+        catat('▶ ' + aktList.length + ' aktifitas untuk sumber dana "' + sumberDana + '"');
+        const hasil = {}; let total = 0, kombinasi = 0;
+        for (const a of aktList) {
+            try {
+                await pilihOpsi(cariDd(/Aktifitas/i), a);
+                let kroEl = cariDd(/^KRO$/i);
+                if (!kroEl) throw new Error('Dropdown KRO tidak ada.');
+                if (ddMati(kroEl)) { await sampai(() => !ddMati(cariDd(/^KRO$/i)), 3000); kroEl = cariDd(/^KRO$/i); }
+                const kroList = ddMati(kroEl) ? [] : await bacaOpsi(kroEl);
+                catat('▶ Aktifitas ' + a.slice(0, 50) + ': ' + kroList.length + ' KRO');
+                for (const k of kroList) {
+                    try {
+                        await pilihOpsi(cariDd(/^KRO$/i), k);
+                        const lok = cariDd(/^Lokasi$/i);
+                        if (lok && !ddMati(lok) && !/\d/.test(ddLabel(lok))) { const lo = await bacaOpsi(lok); if (lo.length) await pilihOpsi(cariDd(/^Lokasi$/i), lo[0]); }
+                        catat(' ▶ KRO ' + k.slice(0, 50));
+                        kombinasi++;
+                        total += await petakanAkunDiForm({ sumberDana, aktifitas: a, kro: k }, hasil, tahun, satker);
+                    } catch (e) { catat('  ✗ KRO ' + k.slice(0, 30) + ': ' + e.message); }
+                }
+            } catch (e) { catat('✗ Aktifitas ' + a.slice(0, 30) + ': ' + e.message); }
+        }
         if (!total) throw new Error('Tidak ada detail COA terbaca. Kirim log ini.');
-        return total + ' detail COA dari ' + Object.keys(hasil).length + ' akun disimpan untuk tahun ' + tahun;
+        return total + ' detail COA, ' + kombinasi + ' kombinasi Aktifitas/KRO, ' + Object.keys(hasil).length + ' entri akun, tahun ' + tahun + ', sumber dana ' + sumberDana + '. Ulangi dengan sumber dana lain bila perlu.';
     }
 
     // ---------- Antarmuka ----------
