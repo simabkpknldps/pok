@@ -252,39 +252,65 @@
         return total + ' detail COA, ' + kombinasi + ' kombinasi Aktifitas/KRO, ' + Object.keys(hasil).length + ' entri akun, tahun ' + tahun + ', sumber dana ' + sumberDana + '. Ulangi dengan sumber dana lain bila perlu.';
     }
 
-    // ---------- Antarmuka ----------
-    function panel() {
-        const lama = document.getElementById('sk-pt'); if (lama) { lama.remove(); return; }
-        const w = document.createElement('div'); w.id = 'sk-pt';
-        w.style.cssText = 'position:fixed;right:12px;bottom:44px;z-index:2147483646;width:440px;background:#fff;border:1px solid #cbd5e1;border-radius:12px;padding:12px;font:12px sans-serif;color:#111;box-shadow:0 10px 30px rgba(0,0,0,.25)';
-        let ver = '?'; try { ver = chrome.runtime.getManifest().version; } catch (e) { }
-        const jd = document.createElement('b'); jd.textContent = 'Peta SAKTI (beta) - v' + ver;
-        const ket = document.createElement('div'); ket.style.cssText = 'color:#475569;margin:4px 0 6px'; ket.textContent = 'Hanya membaca. Data disimpan di ekstensi ini, di komputer ini.';
-        const baris1 = document.createElement('div'); baris1.style.cssText = 'display:flex;gap:6px;align-items:center;margin-bottom:6px';
-        const lbl = document.createElement('span'); lbl.textContent = 'Tahun anggaran:';
-        const th = document.createElement('input'); th.type = 'number'; th.value = tahunTerdeteksi(); th.style.cssText = 'width:80px;padding:3px 6px;border:1px solid #cbd5e1;border-radius:6px';
-        baris1.append(lbl, th);
-        const ring = document.createElement('div'); ring.style.cssText = 'font-size:11px;color:#334155;margin-bottom:6px';
-        const lg = document.createElement('pre'); lg.id = 'sk-pt-log'; lg.style.cssText = 'height:190px;overflow:auto;background:#0f172a;color:#e2e8f0;padding:8px;border-radius:8px;margin:6px 0;white-space:pre-wrap;font:11px monospace'; lg.textContent = log.join('\n');
-        const gaya = 'padding:6px 12px;color:#fff;border:0;border-radius:8px;margin-right:6px;cursor:pointer';
-        const mk = (t, warna, fn) => { const b = document.createElement('button'); b.textContent = t; b.style.cssText = gaya + ';background:' + warna; b.onclick = fn; return b; };
-        async function segarkan() { const d = await bacaData(); const th2 = Object.entries(d.coa || {}).map(([t, v]) => t + ': ' + Object.keys(v.akun || {}).length + ' akun, ' + Object.values(v.akun || {}).reduce((n, a) => n + a.baris.length, 0) + ' detail').join('; ');
-            ring.textContent = 'Tersimpan - COA: ' + (th2 || 'belum ada') + ' | Supplier: ' + (d.supplier ? d.supplier.baris.length + ' (' + d.supplier.diambil.slice(0, 10) + ')' : 'belum ada'); }
-        async function jalan(tombol, fn) {
-            if (sibuk) return; sibuk = true; tombol.disabled = true; log = []; lg.textContent = '';
-            try { const r = await fn(); catat('\n■ Selesai: ' + r); } catch (e) { catat('\n■ BERHENTI (v' + ver + '): ' + e.message); }
-            sibuk = false; tombol.disabled = false; segarkan();
+    // ---------- Impor FA Detail (Excel "Laporan Ketersediaan Dana Detail") ----------
+    // Kolom (0-based) pada laporan: 1 = Program/Kegiatan, 2 = KRO/RO, 4 = Komponen, 5 = Subkomponen, 7 = Akun, 13 = Item ("000001. uraian"),
+    // 16 = Pagu Revisi, 24/25 = Realisasi s.d. periode, 29-31 = Sisa anggaran.
+    function bacaFaDetail(buf) {
+        if (typeof XLSX === 'undefined') throw new Error('Pembaca Excel tidak termuat. Perbarui ekstensi lalu F5 tab SAKTI.');
+        const wb = XLSX.read(buf, { type: 'array' });
+        const ws = wb.Sheets[wb.SheetNames[0]];
+        const baris = XLSX.utils.sheet_to_json(ws, { header: 1, raw: true, defval: null, blankrows: false });
+        const teks = (v) => (v == null ? '' : String(v).trim());
+        const angka = (v) => (typeof v === 'number' ? v : null);
+        let tahun = 0, kl = '', es1 = '', satker = '', namaSatker = '';
+        for (const r of baris.slice(0, 12)) {
+            const j = teks(r[0]);
+            const m = j.match(/TA\s*(20\d{2})/i); if (m && !tahun) tahun = Number(m[1]);
+            if (/^Kementerian/i.test(j)) kl = teks(r[14]);
+            else if (/^Unit Organisasi/i.test(j)) es1 = teks(r[14]);
+            else if (/^Satuan Kerja/i.test(j)) { satker = teks(r[14]); namaSatker = teks(r[15]); }
         }
-        const bS = mk('Petakan supplier', '#16a34a', () => jalan(bS, petakanSupplier));
-        const bC = mk('Petakan COA', '#0071e3', () => jalan(bC, () => petakanCoa(Number(th.value) || tahunTerdeteksi())));
-        const bL = mk('Salin log', '#64748b', () => { const t = document.createElement('textarea'); t.value = lg.textContent; document.body.appendChild(t); t.select(); try { document.execCommand('copy'); bL.textContent = 'Tersalin'; } catch (e) { } t.remove(); });
-        const bT = mk('Tutup', '#94a3b8', () => w.remove());
-        const bar = document.createElement('div'); bar.append(bS, bC, bL, bT);
-        w.append(jd, ket, baris1, ring, lg, bar); document.body.appendChild(w); segarkan();
+        if (!tahun || !satker) throw new Error('Ini bukan laporan FA Detail yang dikenali (judul "LAPORAN KETERSEDIAAN DANA DETAIL TA ...", Kementerian, Unit Organisasi, Satuan Kerja tidak ditemukan).');
+        let program = '', kegiatan = '', kro = '', ro = '', komp = '', sub = '', akun = '', akunNama = '';
+        const item = [];
+        for (const r of baris) {
+            if (/^JUMLAH/i.test(teks(r[0])) || /^\*/.test(teks(r[1]))) continue;
+            const c1 = teks(r[1]), c2 = teks(r[2]), c4 = teks(r[4]), c5 = teks(r[5]), c7 = teks(r[7]), c13 = teks(r[13]);
+            if (c1) { if (c1.includes('.')) { kegiatan = c1; kro = ''; ro = ''; komp = ''; sub = ''; akun = ''; } else { program = c1; kegiatan = ''; } continue; }
+            if (c2) { if (c2.includes('.')) { ro = c2; komp = ''; sub = ''; akun = ''; } else { kro = c2; ro = ''; } continue; }
+            if (c4) { komp = c4; sub = ''; akun = ''; continue; }
+            if (c5) { sub = c5; akun = ''; continue; }
+            if (/^\d{6}$/.test(c7)) { akun = c7; akunNama = teks(r[12]); continue; }
+            const m = c13.match(/^(\d{6})\.\s*(.*)$/);
+            if (m && akun) {
+                const nilai = (idx) => { for (const i of idx) { const v = angka(r[i]); if (v != null) return v; } return 0; };
+                const sisaIdx = [31, 30, 29, 32]; let sisa = null; for (const i of sisaIdx) { const v = angka(r[i]); if (v != null) { sisa = v; break; } }
+                const pre = [kl, es1, program].join('.');
+                item.push({
+                    kunci: [satker, pre + '.' + kegiatan.replace(/^[^.]*\./, '') + '.' + ro, komp, sub, akun, m[1]].join('|'),
+                    program: pre, kegiatan: pre + '.' + kegiatan.replace(/^[^.]*\./, ''), kro: kro, ro: ro, komponen: komp, subkomponen: sub,
+                    akun, akunNama, item: m[1], uraian: m[2], pagu: nilai([16, 17]), realisasi: nilai([24, 25]), sisa: sisa == null ? 0 : sisa
+                });
+            }
+        }
+        if (!item.length) throw new Error('Tidak ada baris item yang terbaca dari file ini.');
+        const ada = new Set(), unik = item.filter(x => { if (ada.has(x.kunci)) return false; ada.add(x.kunci); return true; });
+        return { tahun, satker, namaSatker, kl, es1, item: unik, duplikat: item.length - unik.length };
     }
-    const tb = document.createElement('button');
-    tb.textContent = 'SiMAB: peta SAKTI'; tb.style.cssText = 'position:fixed;left:8px;bottom:64px;z-index:2147483000;padding:5px 10px;font:11px sans-serif;background:#7c3aed;color:#fff;border:0;border-radius:8px;opacity:.85;cursor:pointer';
-    tb.onclick = panel;
-    if (document.body) document.body.appendChild(tb);
-    self.__skPeta = { bacaData, petakanSupplier, petakanCoa };
+    async function imporFaDetail(file) {
+        const hasil = bacaFaDetail(await file.arrayBuffer());
+        await simpanData(d => {
+            d.fa = d.fa || {};
+            d.fa[hasil.tahun] = { satker: hasil.satker, namaSatker: hasil.namaSatker, diambil: new Date().toISOString(), namaBerkas: file.name, item: hasil.item };
+        });
+        const akun = new Set(hasil.item.map(x => x.akun)), kroSet = new Set(hasil.item.map(x => x.kegiatan + '.' + x.kro));
+        return { ...hasil, jumlahAkun: akun.size, jumlahKro: kroSet.size };
+    }
+    const ringkasData = async () => {
+        const d = await bacaData();
+        const fa = Object.entries(d.fa || {}).map(([t, v]) => t + ': ' + v.item.length + ' item (' + v.satker + ', ' + (v.diambil || '').slice(0, 10) + ')').join('; ');
+        const coa = Object.entries(d.coa || {}).map(([t, v]) => t + ': ' + Object.keys(v.akun || {}).length + ' entri').join('; ');
+        return { fa: fa || 'belum ada', coa: coa || 'belum ada', supplier: d.supplier ? d.supplier.baris.length + ' supplier (' + (d.supplier.diambil || '').slice(0, 10) + ')' : 'belum ada' };
+    };
+    self.__skPeta = { bacaData, petakanSupplier, petakanCoa, imporFaDetail, bacaFaDetail, ringkasData, catat, tahunTerdeteksi, ambilLog: () => log.join('\n'), mulai: () => { log = []; const el = document.getElementById('sk-pt-log'); if (el) el.textContent = ''; } };
 })();
