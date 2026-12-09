@@ -52,7 +52,11 @@
     }
     function pasangKeSakti(file) {
         const { kand, total } = cariInputBerkas();
-        if (!kand.length) throw new Error('Kolom unggah dokumen SAKTI tidak ditemukan di halaman ini. Buka dulu dialog/halaman unggah dokumennya, lalu ulangi.');
+        if (!kand.length) {
+            const petunjuk = [...document.querySelectorAll('button, a, span, li, label')].filter(e => terlihat(e) && !e.closest('#sk-mn') && !e.querySelector('button, a') && /unggah|upload|lampiran|dokumen|berkas|file/i.test(bersih(e.textContent, 40)))
+                .map(e => bersih(e.textContent, 30)).filter((t, i, a) => t && a.indexOf(t) === i).slice(0, 8);
+            throw new Error('Kolom unggah dokumen SAKTI tidak ditemukan di halaman ini. Buka dulu dialog/halaman unggah dokumennya, lalu ulangi.' + (petunjuk.length ? ' Yang terlihat di halaman ini terkait dokumen: ' + petunjuk.join(' | ') + '.' : ' Tidak ada tombol/tab terkait dokumen di halaman ini.'));
+        }
         if (kand.length > 1) throw new Error(kand.length + ' kolom unggah ditemukan (dari ' + total + '); tidak bisa dipastikan mana yang benar. Buka dialog unggah yang dimaksud saja, lalu ulangi.');
         const inp = kand[0], dt = new DataTransfer(); dt.items.add(file);
         if (inp.multiple === false) { /* satu berkas: sudah satu PDF */ }
