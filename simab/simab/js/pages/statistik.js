@@ -631,17 +631,21 @@ function stLoadMPData() {
 
     // Urutkan berdasarkan tgl_mp ASC -> Realisasi SP2D = akumulasi kegiatan
     // PNBP yg SUDAH ada tgl_sp2d, SAMPAI DENGAN tanggal tgl_mp baris ini.
+    // Tahap MP TERAKHIR tidak dibatasi tanggal atas: selama tahap berikutnya belum
+    // diterbitkan, SP2D yang terbit setelah tgl_mp tetap memakai batas tahap itu.
     const sorted = [...stMpRows].sort((a, b) => new Date(a.tgl_mp) - new Date(b.tgl_mp));
 
     const rows = sorted.map((mp, idx) => {
         const tglMp = mp.tgl_mp ? new Date(mp.tgl_mp) : null;
         const paguMP = Number(mp.jumlah) || 0;
 
+        const terakhir = idx === sorted.length - 1;
         let realisasiSP2D = 0;
         stKegiatanRows.forEach(k => {
-            if (kgSumberDana(k) !== 'PNBP' || !tglMp || !k.tgl_sp2d) return;
+            if (kgSumberDana(k) !== 'PNBP' || !k.tgl_sp2d) return;
             const dSp2d = new Date(k.tgl_sp2d);
-            if (!isNaN(dSp2d.getTime()) && dSp2d <= tglMp) realisasiSP2D += Number(k.jumlah) || 0;
+            if (isNaN(dSp2d.getTime())) return;
+            if (terakhir || (tglMp && dSp2d <= tglMp)) realisasiSP2D += Number(k.jumlah) || 0;
         });
 
         const realisasiBruto = totalRealisasiBruto;
