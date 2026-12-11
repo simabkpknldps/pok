@@ -86,7 +86,7 @@
     // Perjalanan dinas (akun 524): data detail tidak dikirim; SAKTI mengambil dari dokumen E-Perjadin (No Dok DNP).
     function buatJobPerjadin(d) {
         const total = Math.round(Number(d.perjadin.total) || 0);
-        return { perjadin: { noDok: String(d.perjadin.noDok || '').trim(), total }, tanggal: hariIni(), jenis: d.jenis === 'TUP' ? 'TUP' : 'UP', uraian: String(d.uraian || '').replace(/^\s*\(SPBy-\d+\)\s*/i, '').trim(),
+        return { perjadin: { noDok: String(d.perjadin.noDok || '').trim(), total }, tanggal: hariIni(), jenis: d.jenis === 'TUP' ? 'TUP' : 'UP', cara: d.cara === 'LS' ? 'LS' : 'UP', uraian: String(d.uraian || '').replace(/^\s*\((?:SPBy|SPM)-\d+\)\s*/i, '').trim(),
             namaWP: '', details: [], jumlahTotal: total, jumlah: total, simpanAkhir: true };
     }
 
@@ -112,10 +112,10 @@
     const tbl = (c, t) => `<button type="button" data-a="${c}" style="padding:7px 14px;border-radius:9px;border:0;cursor:pointer;margin:6px 6px 0 0;${c === 'tutup' || c === 'batal' ? 'background:#e2e8f0;color:#334155' : 'background:#0284c7;color:#fff'}">${t}</button>`;
 
     async function tulisHasil(daftar, spby, opsi) {
-        const n = String(spby).replace(/\D/g, '');
+        const n = String(spby).replace(/\D/g, ''), awalan = (opsi && opsi.awalan) || 'SPBy';
         for (const r of daftar) {
-            const dasar = String(r.uraian || '').replace(/^\s*\(SPBy-\d+\)\s*/i, '');
-            const isi = { uraian: '(SPBy-' + n + ') ' + dasar, sakti_status: 'sudah', sakti_pada: new Date().toISOString() };
+            const dasar = String(r.uraian || '').replace(/^\s*\((?:SPBy|SPM)-\d+\)\s*/i, '');
+            const isi = { uraian: '(' + awalan + '-' + n + ') ' + dasar, sakti_status: 'sudah', sakti_pada: new Date().toISOString() };
             if (opsi && opsi.tglBayar) { isi.tgl_bayar = opsi.tglBayar; isi.status = 'Terbayar'; }
             if (opsi && (opsi.jenis === 'UP' || opsi.jenis === 'TUP')) isi.jenis_bayar = opsi.jenis;     // penanda UP/TUP (kolom jenis_bayar)
             let { error } = await sb.from('kegiatan').update(isi).eq('id', r.id);
@@ -201,7 +201,7 @@
                     clearTimeout(batas);
                     try {
                         await waitSupabaseAuthReady();
-                        await tulisHasil(rincian.map(r => ({ id: r.id, uraian: r.uraian || d.uraian })), m.spby, Object.assign({ jenis: job.jenis }, pj ? { tglBayar: job.tanggal } : {}));
+                        await tulisHasil(rincian.map(r => ({ id: r.id, uraian: r.uraian || d.uraian })), m.spby, Object.assign({ jenis: job.cara === 'LS' ? 'LS' : job.jenis, awalan: job.cara === 'LS' ? 'SPM' : 'SPBy' }, pj && job.cara !== 'LS' ? { tglBayar: job.tanggal } : {}));
                         const x = k.isi(`<div style="font-weight:600;color:#166534;margin-bottom:6px">✅ Tercatat di SAKTI</div><div>No. Perintah Bayar: <b>${esc(m.nomor || '')}</b></div><div style="margin-top:4px">${rincian.length > 1 ? rincian.length + ' kegiatan dalam paket ini: uraian' : 'Uraian'} di SiMAB kini diawali <b>(${esc(m.spby)})</b> dan ditandai sudah di SAKTI.</div><div style="margin-top:8px;font-size:12px;color:#64748b">Potongan pajak (bila ada) diisi manual di SAKTI.</div>${tbl('tutup', 'Tutup')}`);
                         x.querySelector('[data-a=tutup]').onclick = () => { k.tutup(); akhiri({ status: 'sukses', spby: m.spby, nomor: m.nomor }); };
                     } catch (e) { galat('Tersimpan di SAKTI (' + (m.nomor || '?') + ') tetapi gagal memperbarui SiMAB: ' + (e.message || e) + '. Isi manual: (' + m.spby + ').'); }
