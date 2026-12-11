@@ -673,8 +673,17 @@ function openPindahSeksiModal(idx) {
     popup.querySelector('#pok-pdOk').onclick = async function () {
         const btn = this, baru = popup.querySelector('#pok-pdSeksi').value;
         const ada = new Set((window.rawPokData || []).map(r => r.docId));
-        const bentrok = target.filter(r => ada.has(String(r.kode) + '__' + baru));
-        if (bentrok.length) { alert('Sudah ada di Seksi ' + baru + ': ' + bentrok.slice(0, 5).map(r => r.kode).join(', ') + (bentrok.length > 5 ? ' dst.' : '') + '. Hapus atau pindahkan baris itu lebih dulu.'); return; }
+        // Kode yang sama sudah ada di Seksi tujuan: digabung bila salah satunya kosong (pagu 0); bila keduanya berpagu, dibatalkan.
+        const idTujuan = new Map((window.rawPokData || []).filter(r => (r.bidang || '') === baru).map(r => [String(r.kode), r]));
+        const hapusTujuan = [], hapusAsal = new Set(), nyata = [];
+        target.forEach(r => {
+            const t = idTujuan.get(String(r.kode)); if (!t) return;
+            if (!(Number(t.pagu) || 0)) hapusTujuan.push(t.docId);          // baris di tujuan kosong: diganti baris yang dipindah
+            else if (!(Number(r.pagu) || 0)) hapusAsal.add(r.docId);        // baris yang dipindah kosong: cukup dibuang, sudah ada di tujuan
+            else nyata.push(r.kode);
+        });
+        if (nyata.length) { alert('Kode berikut sudah berpagu di kedua Seksi (' + (asal || '-') + ' dan ' + baru + '): ' + nyata.slice(0, 5).join(', ') + (nyata.length > 5 ? ' dst.' : '') + '. Selesaikan dulu secara manual (ubah pagu atau hapus salah satunya).'); return; }
+        if ((hapusTujuan.length || hapusAsal.size) && !confirm('Ada ' + (hapusTujuan.length + hapusAsal.size) + ' baris dengan kode yang sama di Seksi ' + baru + ' dan salah satunya berpagu 0. Digabung otomatis (baris kosongnya dibuang). Lanjutkan?')) return;
         btn.disabled = true; btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin mr-1"></i> Memindahkan...';
         try {
             await waitSupabaseAuthReady();
@@ -688,8 +697,11 @@ function openPindahSeksiModal(idx) {
                 induk.push({ id: k + '__' + baru, kode: k, uraian: a ? a.uraian : k, pagu: 0, sd: null, seksi: baru, ...dasar });
             }
             if (induk.length) { const { error } = await sb.from('pok').insert(induk); if (error) throw new Error(error.message); }
+            const buang = hapusTujuan.concat([...hapusAsal]);
+            if (buang.length) { const { error } = await sb.from('pok').delete().in('id', buang); if (error) throw new Error(error.message); }
             let n = 0;
             for (const r of target) {
+                if (hapusAsal.has(r.docId)) continue;
                 const { error } = await sb.from('pok').update({ id: String(r.kode) + '__' + baru, seksi: baru }).eq('id', r.docId);
                 if (error) throw new Error(error.message + (n ? ' (' + n + ' baris sudah terpindah; muat ulang lalu ulangi untuk sisanya)' : ''));
                 n++;
