@@ -640,6 +640,72 @@ function openHapusBarisModal(idx, seksi) {
 window.openHapusBarisModal = openHapusBarisModal;
 
 // ========================================
+// Pindah Seksi (admin/superadmin): memindahkan baris beserta seluruh isinya ke Seksi lain bila salah mapping.
+// Id baris = Kode__Seksi, jadi id ikut diganti; Blokir/Kegiatan terhubung lewat Kode sehingga tidak terpengaruh.
+// ========================================
+function openPindahSeksiModal(idx) {
+    if (!pokBolehTambahBaris()) { alert('Hanya admin yang dapat memindahkan baris POK.'); return; }
+    const item = window.rawPokData[idx];
+    if (!item) { alert('Data tidak ditemukan.'); return; }
+    const asal = item.bidang || '', kode = String(item.kode);
+    const target = (window.rawPokData || []).filter(r => (r.bidang || '') === asal && (String(r.kode) === kode || String(r.kode).startsWith(kode + '.')));
+    if (!target.length) { alert('Tidak ada baris yang dapat dipindahkan.'); return; }
+    const daftar = Array.from(new Set((window.rawPokData || []).map(r => r.bidang).filter(Boolean))).filter(x => x !== asal).sort();
+    if (!daftar.length) { alert('Tidak ada Seksi lain sebagai tujuan.'); return; }
+    const esc = v => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;');
+    const totalPagu = target.reduce((t, r) => t + (Number(r.pagu) || 0), 0);
+    const { overlay, popup } = commonOpenOverlay(`
+        <h3 class="text-[16px] font-semibold mb-1"><i class="fa-solid fa-right-left mr-2" style="color: var(--ios-blue);"></i>Pindah Seksi</h3>
+        <p class="text-xs mb-3 font-mono" style="color: var(--label-secondary);">${esc(kode)} <span style="opacity:0.6;">(Seksi sekarang: ${esc(asal || '-')})</span></p>
+        <p class="text-sm mb-2" style="color: var(--label);">${esc(item.uraian)}</p>
+        <div class="rounded-xl p-3 text-sm mb-3" style="background: var(--sidebar-bg, #f5f5f7); color: var(--label);">
+            ${target.length} baris akan dipindahkan${target.length > 1 ? ' (baris ini beserta seluruh isinya)' : ''}<br>
+            Total pagu: <b>${totalPagu.toLocaleString('id-ID')}</b>
+        </div>
+        <label class="ios-label block mb-1">Pindahkan ke Seksi</label>
+        <select id="pok-pdSeksi" class="w-full rounded-xl border border-slate-300 px-3 py-2.5 bg-white mb-3">${daftar.map(x => `<option>${esc(x)}</option>`).join('')}</select>
+        <div class="flex justify-end gap-2">
+            <button id="pok-pdBatal" class="btn-ios-secondary px-4 py-2 text-sm">Batal</button>
+            <button id="pok-pdOk" class="px-4 py-2 text-sm rounded-xl font-semibold" style="background: var(--ios-blue); color: #fff;"><i class="fa-solid fa-right-left mr-1"></i> Pindahkan</button>
+        </div>
+    `, 'max-w-md');
+    popup.querySelector('#pok-pdBatal').onclick = () => overlay.remove();
+    popup.querySelector('#pok-pdOk').onclick = async function () {
+        const btn = this, baru = popup.querySelector('#pok-pdSeksi').value;
+        const ada = new Set((window.rawPokData || []).map(r => r.docId));
+        const bentrok = target.filter(r => ada.has(String(r.kode) + '__' + baru));
+        if (bentrok.length) { alert('Sudah ada di Seksi ' + baru + ': ' + bentrok.slice(0, 5).map(r => r.kode).join(', ') + (bentrok.length > 5 ? ' dst.' : '') + '. Hapus atau pindahkan baris itu lebih dulu.'); return; }
+        btn.disabled = true; btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin mr-1"></i> Memindahkan...';
+        try {
+            await waitSupabaseAuthReady();
+            // induk (tingkat >= 3 segmen) yang belum ada di Seksi tujuan disalin (pagu 0), sama seperti saat Tambah Baris
+            const dasar = { ba: item.ba || null, es_i: item.es1 || null, prog: item.prog || null, satker: item.satker || null, kppn: item.kppn || null, kantor_id: item.kantorId, tahun: item.tahun };
+            const segs = kode.split('.'), induk = [];
+            for (let n = 3; n < segs.length; n++) {
+                const k = segs.slice(0, n).join('.');
+                if (ada.has(k + '__' + baru)) continue;
+                const a = (window.rawPokData || []).find(r => String(r.kode) === k);
+                induk.push({ id: k + '__' + baru, kode: k, uraian: a ? a.uraian : k, pagu: 0, sd: null, seksi: baru, ...dasar });
+            }
+            if (induk.length) { const { error } = await sb.from('pok').insert(induk); if (error) throw new Error(error.message); }
+            let n = 0;
+            for (const r of target) {
+                const { error } = await sb.from('pok').update({ id: String(r.kode) + '__' + baru, seksi: baru }).eq('id', r.docId);
+                if (error) throw new Error(error.message + (n ? ' (' + n + ' baris sudah terpindah; muat ulang lalu ulangi untuk sisanya)' : ''));
+                n++;
+            }
+            overlay.remove();
+            showToast(`${n} baris dipindahkan ke Seksi ${baru}`);
+            await loadPokData();
+        } catch (e) {
+            alert('Gagal memindahkan: ' + (e.message || e));
+            btn.disabled = false; btn.innerHTML = '<i class="fa-solid fa-right-left mr-1"></i> Pindahkan';
+        }
+    };
+}
+window.openPindahSeksiModal = openPindahSeksiModal;
+
+// ========================================
 // Tambah Baris POK (RO, Komponen, Sub Komponen, Akun, Detail)
 // Hanya admin/superadmin. Baris baru dibuat di Seksi terpilih; induk yang belum
 // ada di Seksi itu dibuatkan otomatis (disalin dari Seksi lain).
@@ -980,6 +1046,7 @@ function renderPok() {
                         if (pokBolehTambahBaris()) it.push(mi('fa-pen', 'Ubah uraian/pagu', `openEditPokModal(${ix})`, 'var(--label-secondary)'));
                         if (localStorage.getItem('admin') === '1' || localStorage.getItem('superadmin') === '1') it.push(mi('fa-ban', 'Atur blokir', `openBlokirModal(${ix})`, 'var(--ios-red)'));
                     }
+                    if (pokBolehTambahBaris()) it.push(mi('fa-right-left', 'Pindah seksi' + (hasChildren ? ' (beserta isinya)' : ''), `openPindahSeksiModal(${ix})`, 'var(--ios-blue)'));
                     const hapus = pokBolehTambahBaris() ? mi('fa-trash', 'Hapus baris' + (hasChildren ? ' beserta seluruh isinya' : ''), `openHapusBarisModal(${ix}, '${seksi}')`, '#ef4444') : '';
                     if (!it.length && !hapus) return '';
                     return `<button type="button" class="kg-btn-menu" title="Aksi" style="display:inline-flex;align-items:center;justify-content:center" onclick="event.stopPropagation();kgToggleMenu(this)"><i class="fa-solid fa-ellipsis-vertical"></i></button><div class="kg-menu" onclick="event.stopPropagation()">${it.join('')}${(it.length && hapus) ? '<div class="kg-mi-sep"></div>' : ''}${hapus}</div>`;
