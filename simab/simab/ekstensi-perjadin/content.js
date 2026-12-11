@@ -220,10 +220,10 @@ function setStatusCell(td, state, info) {
         td.textContent = '⏳ Memeriksa...';
         td.style.color = '#0369a1';
     } else if (state === 'found') {
-        td.innerHTML = `<a href="#" class="simab-link-popup" style="color:#15803d;text-decoration:underline;cursor:pointer;">Ada di SiMAB</a>${td.dataset.spm ? `<div style="font-size:11px;font-weight:600;color:#475569;margin-top:2px">${escHtml(td.dataset.spm)}</div>` : `<div style="font-size:10.5px;font-weight:500;color:#94a3b8;margin-top:2px">nomor SPM belum tercatat</div>`}`;
+        td.innerHTML = `<span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:#16a34a;margin-right:6px;vertical-align:1px"></span><a href="#" class="simab-link-popup" style="color:#166534;font-weight:600;text-decoration:none;cursor:pointer;">Ada di SiMAB</a>${simabNomorHtml(td)}`;
         wireStatusLink(td);
     } else if (state === 'found-lpt') {
-        td.innerHTML = `<a href="#" class="simab-link-popup" style="color:#0891b2;text-decoration:underline;cursor:pointer;">✓ Ada di SiMAB (LPT diupdate)</a>${td.dataset.spm ? `<div style="font-size:11px;font-weight:600;color:#475569;margin-top:2px">${escHtml(td.dataset.spm)}</div>` : `<div style="font-size:10.5px;font-weight:500;color:#94a3b8;margin-top:2px">nomor SPM belum tercatat</div>`}`;
+        td.innerHTML = `<a href="#" class="simab-link-popup" style="color:#0891b2;text-decoration:underline;cursor:pointer;">✓ Ada di SiMAB (LPT diupdate)</a>${simabNomorHtml(td)}`;
         wireStatusLink(td);
     } else if (state === 'notfound') {
         td.innerHTML = `<span style="color:#dc2626;">Belum Ada di SiMAB</span> <button class="simab-btn-plus" title="Rekam kegiatan ini di SiMAB" style="margin-left:4px;width:20px;height:20px;border-radius:9999px;border:none;background:#dc2626;color:white;font-weight:700;cursor:pointer;line-height:1;">+</button>`;
@@ -240,6 +240,17 @@ function setStatusCell(td, state, info) {
     if (typeof simabPasangTombolKirim === 'function') simabPasangTombolKirim(td, state);
     // v1.2: tombol "Kirim LPT" (hanya bila laporan sudah tersedia). Lihat kirim.js.
     if (typeof simabPasangTombolLpt === 'function') simabPasangTombolLpt(td, state);
+}
+
+// v1.2.7: nomor SPBy / SPM sebagai kotak kecil rapi di bawah status.
+function simabNomorHtml(td) {
+    const daftar = (td.dataset.spm || '').split('|').filter(Boolean);
+    if (!daftar.length) return `<div style="display:inline-block;margin-top:5px;padding:3px 8px;border-radius:7px;background:#fff7ed;color:#9a3412;font-size:11px;font-weight:500;">Nomor SPM belum tercatat</div>`;
+    return daftar.map(n => {
+        const ls = /^LS \//.test(n);
+        const isi = escHtml(n).replace(/^LS/, '<span style="color:#9a3412">LS</span>').replace(/ \/ /g, ' <span style="color:#64748b;font-weight:500">/</span> ');
+        return `<div style="display:table;margin-top:5px;padding:3px 8px;border-radius:7px;background:#f1f5f9;color:#0f172a;font:600 11.5px ui-monospace,Menlo,Consolas,monospace;white-space:nowrap;">${isi}</div>`;
+    }).join('');
 }
 
 function wireStatusLink(td) {
@@ -294,7 +305,7 @@ function runPendingChecks() {
             const info = res.result[td.dataset.stCode];
             td.dataset.adaLptLink = info && info.adaLptLink ? '1' : '0';
             td.dataset.kolomLpt = info && info.kolomLpt === false ? '0' : '1';
-            td.dataset.spm = info && info.spm ? info.spm.join(', ') : '';
+            td.dataset.spm = info && info.spm ? info.spm.join('|') : '';
             if (!info || !info.found) {
                 setStatusCell(td, 'notfound');
             } else if (info.lptUpdated) {

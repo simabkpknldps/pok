@@ -45,11 +45,12 @@ function simabPasangTombolKirim(td, state) {
     const b = document.createElement('button');
     b.type = 'button';
     b.className = 'simab-btn-kirim';
-    b.textContent = '⬆ Kirim ke SiMAB';
+    const terkirim = ['found', 'found-lpt'].includes(state);
+    b.textContent = terkirim ? '✓ Terkirim' : '⬆ Kirim ke SiMAB';
     b.disabled = !aktif;
     b.title = aktif ? 'Ambil PDF ST dari e-Perjadin, baca dengan Jarwo, lalu konfirmasi MAK dan jumlah sebelum disimpan ke SiMAB' : alasan;
     b.style.cssText = 'padding:3px 10px;border:none;border-radius:8px;font-size:11.5px;font-weight:600;line-height:1.4;' +
-        (aktif ? 'background:#0369a1;color:#fff;cursor:pointer;' : 'background:#e5e7eb;color:#9ca3af;cursor:not-allowed;');
+        (aktif ? 'background:#1d4ed8;color:#fff;cursor:pointer;' : (terkirim ? 'background:#e2e8f0;color:#334155;cursor:default;' : 'background:#e5e7eb;color:#6b7280;cursor:not-allowed;'));
     b.onclick = (e) => {
         e.preventDefault();
         e.stopPropagation();
@@ -601,13 +602,13 @@ function simabPasangTombolLpt(td, state) {
     b.className = 'simab-btn-lpt';
     b.textContent = sudah ? '↻ Kirim ulang LPT' : '⬆ Kirim LPT';
     b.title = sudah ? 'Dokumen LPT sudah ada di SiMAB. Klik untuk menimpanya dengan yang terbaru.' : 'Buka laporan di e-Perjadin, ambil PDF-nya, simpan ke Google Drive dan sambungkan ke SiMAB';
-    b.style.cssText = 'padding:3px 10px;border-radius:8px;font-size:11.5px;font-weight:600;line-height:1.4;cursor:pointer;' + (sudah ? 'border:1px solid #86efac;background:#f0fdf4;color:#166534;' : 'border:none;background:#0891b2;color:#fff;');
+    b.style.cssText = 'padding:3px 10px;border-radius:8px;font-size:11.5px;font-weight:600;line-height:1.4;cursor:pointer;' + 'border:none;background:#15803d;color:#fff;';
     b.onclick = (e) => {
         e.preventDefault(); e.stopPropagation();
         if (simabSedangLpt || simabSedangKirim) { simabToast('Masih ada pengiriman lain yang berjalan. Coba sebentar lagi.', 'merah'); return; }
         simabKirimLpt(td, false);
     };
     wrap.appendChild(b);
-    if (sudah) { const t = document.createElement('div'); t.textContent = '📎 LPT sudah di Drive'; t.style.cssText = 'font-size:11px;color:#166534;margin-top:2px;'; wrap.appendChild(t); }
+    if (sudah) { const t = document.createElement('div'); t.textContent = '✓ LPT sudah di Drive'; t.style.cssText = 'display:inline-block;font-size:11px;font-weight:600;color:#166534;background:#f0fdf4;border:1px solid #bbf7d0;border-radius:7px;padding:2px 8px;margin-top:5px;'; wrap.appendChild(t); }
     td.appendChild(wrap);
 }
