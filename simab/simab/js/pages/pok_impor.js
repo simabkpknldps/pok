@@ -214,6 +214,19 @@ async function initPokImporPage() {
     if (!pkiIsAdmin()) { pkiEl('pki-root').innerHTML = '<div class="text-center text-red-500 mt-10">Halaman ini khusus admin.</div>'; return; }
     pkiEl('pki-file').onchange = pkiBaca;
     pkiEl('pki-btnTerapkan').onclick = pkiTerapkan;
+    // Layar penuh: panel hasil dijadikan lapisan penuh agar daftar akun lebih lega; Esc untuk keluar.
+    const pkiPenuh = (nyala) => {
+        const h = pkiEl('pki-hasil'), b = pkiEl('pki-btnPenuh'); if (!h || !b) return;
+        if (nyala) {
+            h.dataset.bg = getComputedStyle(document.body).backgroundColor;
+            h.style.cssText = 'position:fixed;inset:0;z-index:9000;overflow:auto;padding:12px 16px;background:' + (h.dataset.bg && h.dataset.bg !== 'rgba(0, 0, 0, 0)' ? h.dataset.bg : '#f2f2f7');
+        } else h.style.cssText = '';
+        h.dataset.penuh = nyala ? '1' : '';
+        b.querySelector('span').textContent = nyala ? 'Keluar layar penuh' : 'Layar penuh';
+        b.querySelector('i').className = 'fa-solid mr-1 ' + (nyala ? 'fa-compress' : 'fa-expand');
+    };
+    pkiEl('pki-btnPenuh').onclick = () => pkiPenuh(pkiEl('pki-hasil').dataset.penuh !== '1');
+    if (!window.__pkiEsc) { window.__pkiEsc = true; document.addEventListener('keydown', (e) => { const h = document.getElementById('pki-hasil'); if (e.key === 'Escape' && h && h.dataset.penuh === '1') { h.style.cssText = ''; h.dataset.penuh = ''; const b = document.getElementById('pki-btnPenuh'); if (b) { b.querySelector('span').textContent = 'Layar penuh'; b.querySelector('i').className = 'fa-solid mr-1 fa-expand'; } } }); }
     pkiEl('pki-btnBedaSemua').onclick = () => {
         document.querySelectorAll('.pki-ikuti-file').forEach(c => { c.checked = true; pkiIkutiFile(c.dataset.key, true); });
     };
