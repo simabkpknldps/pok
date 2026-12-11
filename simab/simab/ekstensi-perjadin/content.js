@@ -220,10 +220,10 @@ function setStatusCell(td, state, info) {
         td.textContent = '⏳ Memeriksa...';
         td.style.color = '#0369a1';
     } else if (state === 'found') {
-        td.innerHTML = `<a href="#" class="simab-link-popup" style="color:#15803d;text-decoration:underline;cursor:pointer;">Ada di SiMAB</a>`;
+        td.innerHTML = `<a href="#" class="simab-link-popup" style="color:#15803d;text-decoration:underline;cursor:pointer;">Ada di SiMAB</a>${td.dataset.spm ? `<div style="font-size:11px;font-weight:600;color:#475569;margin-top:2px">${escHtml(td.dataset.spm)}</div>` : ''}`;
         wireStatusLink(td);
     } else if (state === 'found-lpt') {
-        td.innerHTML = `<a href="#" class="simab-link-popup" style="color:#0891b2;text-decoration:underline;cursor:pointer;">✓ Ada di SiMAB (LPT diupdate)</a>`;
+        td.innerHTML = `<a href="#" class="simab-link-popup" style="color:#0891b2;text-decoration:underline;cursor:pointer;">✓ Ada di SiMAB (LPT diupdate)</a>${td.dataset.spm ? `<div style="font-size:11px;font-weight:600;color:#475569;margin-top:2px">${escHtml(td.dataset.spm)}</div>` : ''}`;
         wireStatusLink(td);
     } else if (state === 'notfound') {
         td.innerHTML = `<span style="color:#dc2626;">Belum Ada di SiMAB</span> <button class="simab-btn-plus" title="Rekam kegiatan ini di SiMAB" style="margin-left:4px;width:20px;height:20px;border-radius:9999px;border:none;background:#dc2626;color:white;font-weight:700;cursor:pointer;line-height:1;">+</button>`;
@@ -294,6 +294,7 @@ function runPendingChecks() {
             const info = res.result[td.dataset.stCode];
             td.dataset.adaLptLink = info && info.adaLptLink ? '1' : '0';
             td.dataset.kolomLpt = info && info.kolomLpt === false ? '0' : '1';
+            td.dataset.spm = info && info.spm ? info.spm.join(', ') : '';
             if (!info || !info.found) {
                 setStatusCell(td, 'notfound');
             } else if (info.lptUpdated) {

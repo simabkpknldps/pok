@@ -139,7 +139,7 @@ async function getAllKegiatanRows(forceRefresh) {
     let from = 0;
     while (true) {
         const res = await fetch(
-            `${SUPABASE_URL}/rest/v1/kegiatan?select=id,uraian,status${_adaKolomLpt ? ',lpt_link' : ''}` +
+            `${SUPABASE_URL}/rest/v1/kegiatan?select=id,uraian,status,nomor_spm${_adaKolomLpt ? ',lpt_link' : ''}` +
             `&kantor_id=eq.${encodeURIComponent(kantorId)}&tahun=eq.${encodeURIComponent(tahun)}` +
             `&order=id&offset=${from}&limit=${PAGE_SIZE}`,
             { headers: { apikey: SUPABASE_ANON_KEY, Authorization: `Bearer ${accessToken}` } }
@@ -220,7 +220,10 @@ async function checkAndUpdateLpt(items, forceRefresh) {
             }
         }
 
-        result[item.stCode] = { found, lptUpdated, adaLptLink: matches.some(m => !!m.lpt_link), kolomLpt: _adaKolomLpt };
+        // Nomor SPM / SPBy dari awalan uraian "(SPM-0155)" / "(SPBy-1157)" atau kolom nomor_spm
+        const spm = [];
+        matches.forEach(m => { const t = String(m.uraian || '').match(/\((SPM|SPBy)-(\d+)\)/i); const n = t ? t[1].toUpperCase().replace('SPBY', 'SPBy') + '-' + t[2] : (m.nomor_spm ? 'SPM-' + String(m.nomor_spm).replace(/\D/g, '') : ''); if (n && !spm.includes(n)) spm.push(n); });
+        result[item.stCode] = { found, lptUpdated, spm, adaLptLink: matches.some(m => !!m.lpt_link), kolomLpt: _adaKolomLpt };
     }
 
     // Cache sudah berubah krn ada update -> paksa refresh di panggilan berikutnya
