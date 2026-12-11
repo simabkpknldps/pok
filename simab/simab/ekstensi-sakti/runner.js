@@ -416,7 +416,13 @@
                     if (!e) throw new Error('Pilihan "Interkoneksi Tagihan" tidak terlihat.');
                     const ri = e.closest('label') && e.closest('label').querySelector('input[type=radio]') || e.previousElementSibling && e.previousElementSibling.querySelector && e.previousElementSibling.querySelector('input[type=radio]') || (e.parentElement && e.parentElement.querySelector('input[type=radio]'));
                     klik(e.closest('label') || e); if (ri && !ri.checked) klik(ri);
-                    const d = await sampai(dlgLS, 8000); if (!d) throw new Error('Dialog "Ambil Data Tagihan Interkoneksi" tidak terbuka.'); return 'dialog terbuka';
+                    await tunggu(900);
+                    const cek = ri ? (ri.checked ? 'radio terpilih' : 'radio BELUM terpilih') : 'radio tidak terbaca';
+                    // Setelah radio, tombol Tambah ditekan untuk membuka dialog "Ambil Data Tagihan Interkoneksi"
+                    const tb = await sampai(() => [...document.querySelectorAll('button')].filter(terlihat).find(x => /^\s*\+?\s*Tambah\s*$/i.test(x.textContent) && !x.disabled && !x.closest('.ui-dialog') && !x.closest('#sk-mn')), 8000, 300);
+                    if (!tb) throw new Error('Tombol Tambah tidak ditemukan/nonaktif setelah memilih Interkoneksi Tagihan (' + cek + ').');
+                    klik(tb);
+                    const d = await sampai(dlgLS, 8000); if (!d) throw new Error('Dialog "Ambil Data Tagihan Interkoneksi" tidak terbuka setelah menekan Tambah (' + cek + ').'); return cek + ', Tambah ditekan, dialog terbuka';
                 });
                 // nomor SPP berikutnya = nomor tertinggi di daftar SPP jenis ini + 1 (daftar dimuat di belakang dialog)
                 await langkah('Baca nomor SPP terakhir di daftar', async () => {
