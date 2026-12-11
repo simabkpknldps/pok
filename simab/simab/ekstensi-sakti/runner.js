@@ -306,7 +306,11 @@
         if (!ketemu) { job.__pjPilih = true; throw new Error('RAGU: Dokumen ' + job.perjadin.noDok + ' tidak ditemukan di popup Uang Muka E-Perjadin (mungkin belum diinput di e-Perjadin, atau PPK berbeda). Pilih sendiri barisnya di popup SAKTI lalu klik Pilih, kemudian Lanjutkan.'); }
         const nilai = ketemu.nilai;
         if (total && nilai && angka(nilai) !== total) { job.__pjPilih = true; throw new Error('RAGU: Jumlah dokumen ' + job.perjadin.noDok + ' di SAKTI (' + nilai + ') berbeda dari DNP (' + job.perjadin.total + '). Periksa dulu; bila memang benar, pilih sendiri barisnya lalu Lanjutkan.'); }
-        const btn = [...ketemu.tr.querySelectorAll('button')].filter(terlihat).find(b => /pilih/i.test(b.textContent) && !b.disabled);
+        let btn = [...ketemu.tr.querySelectorAll('button')].filter(terlihat).find(b => /pilih/i.test(b.textContent) && !b.disabled);
+        if (!btn && job.cara === 'LS') {      // dialog "Ambil Data Tagihan Interkoneksi": klik baris, lalu tombol Pilih di kaki dialog
+            klik(ketemu.tr.cells[0] || ketemu.tr); await tunggu(500);
+            btn = [...dlg.querySelectorAll('button')].filter(terlihat).find(b => /^\s*Pilih\s*$/i.test(b.textContent) && !b.disabled && !b.closest('tbody'));
+        }
         if (!btn) throw new Error('Tombol Pilih pada baris ' + job.perjadin.noDok + ' tidak ditemukan/nonaktif.');
         klik(btn);
         const tutup = await sampai(() => !dialogDengan(/E-?\s*Perjadin|Uang Muka/i), 6000);
@@ -372,6 +376,99 @@
             await langkah('Simpan form utama & baca No. Perintah Bayar', simpanFormUtama);
             akhir = { ok: true, nomor: (self.__skHasil || {}).nomor, spby: (self.__skHasil || {}).spby };
             catat('\n■ Selesai (' + Math.round((Date.now() - mulai) / 1000) + ' dtk). Perintah bayar perjalanan dinas tersimpan di SAKTI.');
+        } catch (e) { akhir = { ok: false, pesan: e.message }; catat('\n■ BERHENTI (ekstensi v' + (chrome.runtime.getManifest ? chrome.runtime.getManifest().version : '?') + '): ' + e.message); }
+        return log.join('\n');
+    }
+
+
+    // ===== Perjalanan dinas dengan LS: Pembayaran > RUH Pembayaran > Catat/Ubah SPP (Jenis SPP 200 > 230 > 237, Interkoneksi Tagihan, E-Perjadin) =====
+    const halamanSpp = () => ({ ada: () => document.body.innerText.includes('Jenis SPP') && /Catat\/Ubah SPP/i.test(document.body.innerText), urutan: [/^Pembayaran$/i, /^RUH Pembayaran$/i, /^Catat\/Ubah SPP$/i], kotak: 'Catat/Ubah SPP' });
+    const bacaBarisSpp = () => [...document.querySelectorAll('tbody tr')].filter(terlihat).filter(tr => !tr.closest('.ui-dialog')).map(tr => [...tr.cells].map(td => bersih(td.textContent, 80))).filter(c => /^\d{3,}[A-Z]$/i.test(c[0] || ''));
+    async function jalankanPerjadinLS(job) {
+        log = []; akhir = { ok: false, pesan: 'belum selesai' }; const mulai = Date.now();
+        try { catat('Versi ekstensi: ' + chrome.runtime.getManifest().version + ' | Perjalanan dinas LS | ' + job.perjadin.noDok + ' | total ' + job.perjadin.total); } catch (e) { }
+        const langkah = async (nama, fn) => { catat('▶ ' + nama); try { const r = await fn(); catat('  ✓ ' + (r || 'ok')); return r; } catch (e) { catat('  ✗ ' + e.message); throw e; } };
+        const utama = () => [...document.querySelectorAll('select')].filter(terlihat).filter(s => !s.closest('.ui-dialog') && !s.closest('#sk-mn'));
+        const pilihSelect = async (i, re, nama) => {
+            const t0 = Date.now();
+            while (Date.now() - t0 < 8000) {
+                const s = utama()[i];
+                if (s) { const o = [...s.options].find(x => re.test(x.textContent)); if (o) { if (s.selectedOptions[0] === o) return bersih(o.textContent, 60) + ' (sudah terpilih)'; s.value = o.value; s.dispatchEvent(new Event('input', { bubbles: true })); s.dispatchEvent(new Event('change', { bubbles: true })); await tunggu(700); return bersih(o.textContent, 60); } }
+                else {      // bukan <select> asli: dropdown PrimeNG urutan ke-i
+                    const dd = [...document.querySelectorAll('.ui-dropdown')].filter(terlihat).filter(d => !d.closest('.ui-dialog'))[i];
+                    if (dd) { klik(dd); const li = await sampai(() => [...document.querySelectorAll('.ui-dropdown-panel .ui-dropdown-items li')].filter(terlihat).find(x => re.test(x.textContent)), 3000); if (li) { klik(li); await tunggu(700); return bersih(li.textContent, 60); } klik(dd); }
+                }
+                await tunggu(400);
+            }
+            throw new Error('Pilihan ' + nama + ' tidak ditemukan pada isian Jenis SPP ke-' + (i + 1) + ' (terlihat ' + utama().length + ' kotak pilihan: ' + utama().map(s => [...s.options].map(o => bersih(o.textContent, 14)).slice(0, 3).join('/')).join(' | ') + ').');
+        };
+        const dlgLS = () => [...document.querySelectorAll('.ui-dialog, [role=dialog], .modal.show')].filter(terlihat).find(d => /Ambil Data Tagihan Interkoneksi/i.test(d.textContent));
+        try {
+            if (!job.__lsPilih) {
+                await langkah('Jenis SPP: 200 > 230 > 237', async () => {
+                    const a = await pilihSelect(0, /^\s*200\b/, '200 - Tagihan Non Kontraktual');
+                    const b = await pilihSelect(1, /^\s*230\b/, '230 - Non Gaji Pegawai');
+                    const c = await pilihSelect(2, /^\s*237\b/, '237 - LS-BANYAK PENERIMA');
+                    return a + ' > ' + b + ' > ' + c;
+                });
+                await langkah('Radio Interkoneksi Tagihan', async () => {
+                    const e = [...document.querySelectorAll('label, span')].filter(terlihat).find(x => /^\s*Interkoneksi Tagihan\s*$/i.test(x.textContent) && !x.closest('.ui-dialog'));
+                    if (!e) throw new Error('Pilihan "Interkoneksi Tagihan" tidak terlihat.');
+                    const ri = e.closest('label') && e.closest('label').querySelector('input[type=radio]') || e.previousElementSibling && e.previousElementSibling.querySelector && e.previousElementSibling.querySelector('input[type=radio]') || (e.parentElement && e.parentElement.querySelector('input[type=radio]'));
+                    klik(e.closest('label') || e); if (ri && !ri.checked) klik(ri);
+                    const d = await sampai(dlgLS, 8000); if (!d) throw new Error('Dialog "Ambil Data Tagihan Interkoneksi" tidak terbuka.'); return 'dialog terbuka';
+                });
+                // nomor SPP berikutnya = nomor tertinggi di daftar SPP jenis ini + 1 (daftar dimuat di belakang dialog)
+                await langkah('Baca nomor SPP terakhir di daftar', async () => {
+                    await sampai(() => bacaBarisSpp().length > 0, 6000, 400);
+                    const nomor = bacaBarisSpp().map(c => parseInt(c[0], 10)).filter(n => n > 0); job.__sppTerakhir = nomor.length ? Math.max(...nomor) : 0;
+                    return nomor.length ? 'terakhir ' + job.__sppTerakhir + ' (' + nomor.length + ' baris terbaca)' : 'tidak ada baris terbaca (daftar kosong atau belum dimuat)';
+                });
+                await langkah('Dialog: Jenis Tagihan = E-Perjadin', async () => {
+                    const d = dlgLS(); const s = [...d.querySelectorAll('select')].filter(terlihat)[0];
+                    if (s) { const o = [...s.options].find(x => /E[\s-]*Perjadin/i.test(x.textContent)); if (!o) throw new Error('Pilihan E-Perjadin tidak ada.'); s.value = o.value; s.dispatchEvent(new Event('input', { bubbles: true })); s.dispatchEvent(new Event('change', { bubbles: true })); await tunggu(900); return bersih(o.textContent, 30); }
+                    const dd = d.querySelector('.ui-dropdown'); if (!dd) throw new Error('Isian Jenis Tagihan tidak ditemukan di dialog.');
+                    klik(dd); const li = await sampai(() => [...document.querySelectorAll('.ui-dropdown-panel .ui-dropdown-items li')].filter(terlihat).find(x => /E[\s-]*Perjadin/i.test(x.textContent)), 3000); if (!li) throw new Error('Pilihan E-Perjadin tidak ada.'); klik(li); await tunggu(900); return 'E-Perjadin';
+                });
+                await langkah('Dialog: pilih ' + job.perjadin.noDok, () => pilihDokPerjadin(job));
+                job.__lsPilih = true;
+            } else catat('• Dokumen E-Perjadin sudah dipilih (melanjutkan).');
+            await langkah('Tunggu form SPP terbuka', async () => {
+                const f = await sampai(() => { const t = [...document.querySelectorAll('textarea')].filter(terlihat).filter(x => !x.closest('.ui-dialog') && !x.disabled); return t.length ? t : null; }, 15000, 400);
+                if (!f) throw new Error('Form SPP (Uraian Pembayaran) tidak terbuka setelah memilih dokumen.'); await tunggu(1200); return 'form terbuka';
+            });
+            const dn = String(job.perjadin.noDok).match(/\/(\d{6})\/(\d{4})/), satker = dn ? dn[1] : '', tahun = dn ? dn[2] : String(new Date().getFullYear());
+            const sppNo = job.__sppTerakhir > 0 ? String(job.__sppTerakhir + 1).padStart(5, '0') + 'T' : '';
+            const tgl = (() => { const d = new Date(); return String(d.getDate()).padStart(2, '0') + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + d.getFullYear(); })();
+            const uraian = String(job.uraian || '').replace('{SPP}', sppNo ? sppNo + '/' + satker + '/' + tahun : '(nomor SPP)').replace('{TGL}', tgl);
+            job.__sppDiuraian = sppNo;
+            await langkah('Uraian Pembayaran', async () => {
+                const t = [...document.querySelectorAll('textarea')].filter(terlihat).filter(x => !x.closest('.ui-dialog') && !x.disabled && !x.readOnly)[0];
+                if (!t) throw new Error('Kolom Uraian Pembayaran tidak ditemukan.');
+                isiNilai(t, uraian); await tunggu(400);
+                if (bersih(t.value, 500) !== bersih(uraian, 500)) throw new Error('Uraian tidak diterima utuh (berisi: ' + bersih(t.value, 80) + ').');
+                return uraian;
+            });
+            if (job.simpanAkhir === false) { akhir = { ok: true }; catat('\n■ Selesai (simpanAkhir=false): Simpan TIDAK ditekan.'); return log.join('\n'); }
+            await langkah('Simpan SPP', async () => {
+                const b = [...document.querySelectorAll('button')].filter(terlihat).find(x => /^\s*Simpan\s*$/i.test(x.textContent) && !x.closest('.ui-dialog') && !x.closest('#sk-mn'));
+                if (!b) throw new Error('Tombol Simpan tidak ditemukan.'); if (b.disabled) throw new Error('Tombol Simpan nonaktif (isian belum lengkap).');
+                klik(b);
+                const hasil = await sampai(() => { const tx = document.body.innerText; if (/Simpan Data Berhasil/i.test(tx)) return 'ok'; const g = [...document.querySelectorAll('.ui-growl-item, .ui-toast-message, .ui-messages-error, .alert-danger')].filter(terlihat).map(x => bersih(x.textContent, 160)).find(t => /gagal|tidak|error|harus|wajib/i.test(t)); if (g) return 'galat:' + g; return null; }, 25000, 400);
+                if (!hasil) throw new Error('RAGU: Tidak ada pemberitahuan hasil Simpan dalam 25 dtk. Periksa SAKTI sebelum mengulang agar tidak ganda.');
+                if (/^galat:/.test(hasil)) throw new Error(hasil.slice(6));
+                return 'Simpan Data Berhasil';
+            });
+            await langkah('Baca nomor SPP yang tersimpan', async () => {
+                await sampai(() => document.body.innerText.includes('Jenis SPP') && bacaBarisSpp().length > 0, 12000, 500);
+                const rows = bacaBarisSpp().filter(c => c.some(x => angka(x) === Math.round(Number(job.perjadin.total))));
+                const nomor = rows.map(c => c[0].toUpperCase()).sort().pop();
+                if (!nomor) return 'tidak terbaca di daftar (SPP tetap tersimpan)';
+                akhir.nomorSpp = nomor; return nomor;
+            });
+            const nomorFinal = (akhir && akhir.nomorSpp) || '';
+            akhir = { ok: true, nomor: nomorFinal || sppNo, spby: nomorFinal ? 'SPM-' + String(parseInt(nomorFinal, 10)).padStart(4, '0') : (sppNo ? 'SPM-' + String(parseInt(sppNo, 10)).padStart(4, '0') : ''), nomorUraian: sppNo };
+            catat('\n■ Selesai (' + Math.round((Date.now() - mulai) / 1000) + ' dtk). SPP LS perjalanan dinas tersimpan di SAKTI' + (nomorFinal && sppNo && nomorFinal !== sppNo ? ' — PERHATIAN: uraian memuat ' + sppNo + ' tetapi nomor SPP di SAKTI ' + nomorFinal : '') + '.');
         } catch (e) { akhir = { ok: false, pesan: e.message }; catat('\n■ BERHENTI (ekstensi v' + (chrome.runtime.getManifest ? chrome.runtime.getManifest().version : '?') + '): ' + e.message); }
         return log.join('\n');
     }
@@ -863,16 +960,17 @@
     //  1) tutup dialog yang tertinggal, 2) klik menu sidebar Pembayaran > RUH Pembayaran > Mencatat Perintah Bayar
     //  (sidebar yang menciut dibuka dulu), 3) ketik di kotak "Pencarian Menu" lalu klik hasilnya.
     // Mengembalikan true bila halaman terbuka; bila gagal, ringkasan menu yang terlihat dicatat di job.__navLog.
-    async function pastikanHalaman(job) {
-        const ada = () => /Mencatat Perintah Bayar/i.test(document.title) || document.body.innerText.includes('Detail Perintah Bayar');
+    async function pastikanHalaman(job, h) {
+        h = h || { ada: () => /Mencatat Perintah Bayar/i.test(document.title) || document.body.innerText.includes('Detail Perintah Bayar'), urutan: [/^Pembayaran$/i, /^RUH Pembayaran$/i, /^Mencatat Perintah Bayar$/i], kotak: 'Mencatat Perintah Bayar' };
+        const ada = h.ada;
         const nav = []; if (job) job.__navLog = nav;
         if (ada()) return true;
         try { await tutupDialogTersisa(); } catch (e) { nav.push('dialog: ' + e.message); }
         if (ada()) return true;
-        const urutan = [/^Pembayaran$/i, /^RUH Pembayaran$/i, /^Mencatat Perintah Bayar$/i];
+        const urutan = h.urutan;
         const cari = (nama) => [...document.querySelectorAll('a, span, li')].filter(terlihat).find(x => nama.test(bersih(x.textContent, 60)) && !x.closest('.ui-dialog') && !x.querySelector('a, li'));
         const bukaSidebar = async () => {      // sidebar menciut: tombol hamburger di bilah atas
-            if (cari(urutan[0]) || cari(urutan[2])) return;
+            if (cari(urutan[0]) || cari(urutan[urutan.length - 1])) return;
             const tg = [...document.querySelectorAll('a, button, i, span, div')].filter(terlihat).find(x => /menu-button|hamburger|sidebar-toggle|toggle-menu|layout-menu-button|menu-toggle/i.test(String(x.className || '')));
             if (tg) { nav.push('membuka sidebar'); klik(tg); await tunggu(900); }
         };
@@ -893,8 +991,8 @@
         if (kotak) {
             nav.push('memakai Pencarian Menu');
             for (let coba = 0; coba < 2 && !ada(); coba++) {
-                await ketik(kotak, 'Mencatat Perintah Bayar'); await tunggu(900);
-                const hasil = await sampai(() => cari(urutan[2]), 4000);
+                await ketik(kotak, h.kotak); await tunggu(900);
+                const hasil = await sampai(() => cari(urutan[urutan.length - 1]), 4000);
                 if (!hasil) { nav.push('hasil pencarian menu kosong'); continue; }
                 klik(hasil);
                 if (await sampai(ada, 8000)) { try { await ketik(kotak, ''); } catch (e) { } return true; }
@@ -943,6 +1041,16 @@
                 const lw = await buatWajibPajak(job);
                 if (!akhir.ok) { lapor({ status: 'galat', pesan: 'Gagal mendaftarkan Wajib Pajak: ' + akhir.pesan, log: lw }); return; }
                 job.__wpDibuat = true; job.namaWP = job.buatWP.nama; job.npwp = '';
+            }
+            if (job.perjadin && job.cara === 'LS') {      // perjalanan dinas dibayar LS: halaman Catat/Ubah SPP
+                lapor({ status: 'jalan', pesan: 'Membuka halaman Catat/Ubah SPP...' });
+                if (!(await pastikanHalaman(job, halamanSpp()))) { lapor({ status: 'galat', pesan: 'Halaman Catat/Ubah SPP tidak bisa dibuka otomatis. Buka manual: Pembayaran > RUH Pembayaran > Catat/Ubah SPP.', log: 'Navigasi otomatis:\n' + (job.__navLog || []).join('\n') }); return; }
+                job.__lapor = (t) => lapor({ status: 'jalan', pesan: t });
+                lapor({ status: 'jalan', pesan: 'Merekam SPP LS perjalanan dinas (E-Perjadin)...' });
+                const ll = await jalankanPerjadinLS(job);
+                if (!akhir.ok) { lapor({ status: RAGU.test(akhir.pesan) ? 'ragu' : 'galat', pesan: akhir.pesan, log: ll }); return; }
+                lapor({ status: 'sukses', nomor: akhir.nomor, spby: akhir.spby, pesan: 'SPP LS tersimpan di SAKTI.', log: ll });
+                return;
             }
             lapor({ status: 'jalan', pesan: 'Membuka form Mencatat Perintah Bayar...' });
             if (!(await pastikanHalaman(job))) { lapor({ status: 'galat', pesan: 'Halaman Mencatat Perintah Bayar tidak bisa dibuka otomatis. Buka manual: Pembayaran > RUH Pembayaran > Mencatat Perintah Bayar.', log: 'Navigasi otomatis:\n' + (job.__navLog || []).join('\n') }); return; }
