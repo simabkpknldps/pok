@@ -222,7 +222,17 @@ async function checkAndUpdateLpt(items, forceRefresh) {
 
         // Nomor SPM / SPBy dari awalan uraian "(SPM-0155)" / "(SPBy-1157)" atau kolom nomor_spm
         const spm = [];
-        matches.forEach(m => { const t = String(m.uraian || '').match(/\((SPM|SPBy)-(\d+)\)/i); const n = t ? t[1].toUpperCase().replace('SPBY', 'SPBy') + '-' + t[2] : (m.nomor_spm ? 'SPM-' + String(m.nomor_spm).replace(/\D/g, '') : ''); if (n && !spm.includes(n)) spm.push(n); });
+        matches.forEach(m => {
+            const t = String(m.uraian || '').match(/\((SPM|SPBy)-(\d+)\)/i);
+            const jenis = t ? t[1].toUpperCase() : '';
+            const pad = (x) => String(x).replace(/\D/g, '').padStart(4, '0');
+            const spmKol = m.nomor_spm ? 'SPM-' + pad(m.nomor_spm) : '';
+            let n = '';
+            if (jenis === 'SPM') n = 'LS / SPM-' + pad(t[2]);
+            else if (jenis === 'SPBY') n = 'SPBy-' + t[2] + (spmKol ? ' / ' + spmKol : '');
+            else n = spmKol;
+            if (n && !spm.includes(n)) spm.push(n);
+        });
         result[item.stCode] = { found, lptUpdated, spm, adaLptLink: matches.some(m => !!m.lpt_link), kolomLpt: _adaKolomLpt };
     }
 
