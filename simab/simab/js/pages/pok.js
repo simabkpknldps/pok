@@ -1049,7 +1049,10 @@ function renderPok() {
                     if (pokBolehTambahBaris()) it.push(mi('fa-right-left', 'Pindah seksi' + (hasChildren ? ' (beserta isinya)' : ''), `openPindahSeksiModal(${ix})`, 'var(--ios-blue)'));
                     const hapus = pokBolehTambahBaris() ? mi('fa-trash', 'Hapus baris' + (hasChildren ? ' beserta seluruh isinya' : ''), `openHapusBarisModal(${ix}, '${seksi}')`, '#ef4444') : '';
                     if (!it.length && !hapus) return '';
-                    return `<button type="button" class="kg-btn-menu" title="Aksi" style="display:inline-flex;align-items:center;justify-content:center" onclick="event.stopPropagation();kgToggleMenu(this)"><i class="fa-solid fa-ellipsis-vertical"></i></button><div class="kg-menu" onclick="event.stopPropagation()">${it.join('')}${(it.length && hapus) ? '<div class="kg-mi-sep"></div>' : ''}${hapus}</div>`;
+                    // Baris RO (3 segmen): tombol langsung untuk ganti seksi bila salah mapping
+                    const tombolSeksi = (pokBolehTambahBaris() && String(i.kode).split('.').length === 3)
+                        ? `<button type="button" class="kg-btn-menu" title="Ganti seksi (sekarang: ${String(i.bidang || '-').replace(/"/g, '')})" style="display:inline-flex;align-items:center;justify-content:center;margin-right:6px;color:var(--ios-blue)" onclick="event.stopPropagation();openPindahSeksiModal(${ix})"><i class="fa-solid fa-right-left"></i></button>` : '';
+                    return tombolSeksi + `<button type="button" class="kg-btn-menu" title="Aksi" style="display:inline-flex;align-items:center;justify-content:center" onclick="event.stopPropagation();kgToggleMenu(this)"><i class="fa-solid fa-ellipsis-vertical"></i></button><div class="kg-menu" onclick="event.stopPropagation()">${it.join('')}${(it.length && hapus) ? '<div class="kg-mi-sep"></div>' : ''}${hapus}</div>`;
                 })()}
             </td>
         </tr>`;
