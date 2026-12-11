@@ -101,7 +101,8 @@
     const tglDMY = (t) => { const m = String(t || '').match(/(\d{4})-(\d{2})-(\d{2})/); return m ? m[3] + '-' + m[2] + '-' + m[1] : String(t || ''); };
     function buatUraianLS(ikut, row) {
         const c = ikut.length ? ikut[0].c : null;
-        const noST = String((c ? c.uraian : row.C) || '').split(')').pop().trim();
+        const mentah = String((c ? c.uraian : row.C) || '');
+        const noST = (mentah.match(/ST-\d+\/[A-Za-z0-9.]+\/\d{4}/i) || [mentah.split(')').pop().trim()])[0];      // hanya nomor ST, tanpa label seperti "LS" di belakangnya
         const tgl = String((c ? c.tglSt : row.F) || row.F || '').slice(0, 10);
         return 'Pembayaran Belanja Barang Berupa Perjalanan Dinas Sesuai Surat Tugas Nomor ' + noST + ' tanggal ' + tglDMY(tgl) + ' sesuai SPP No. {SPP} tanggal {TGL}';
     }
