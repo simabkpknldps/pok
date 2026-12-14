@@ -473,15 +473,15 @@
                 return 'Simpan Data Berhasil';
             });
             await langkah('Baca nomor SPP yang tersimpan', async () => {
-                await sampai(() => document.body.innerText.includes('Jenis SPP') && bacaBarisSpp().length > 0, 12000, 500);
-                const rows = bacaBarisSpp().filter(c => c.some(x => angka(x) === Math.round(Number(job.perjadin.total))));
-                let nomor = rows.map(c => c[0].toUpperCase()).sort().pop();
-                if (!nomor) { // cadangan: nomor tertinggi yang lebih besar dari nomor terakhir sebelum simpan
-                    const baru = bacaBarisSpp().map(c => c[0].toUpperCase()).filter(n => parseInt(n, 10) > (job.__sppTerakhir || 0)).sort();
-                    nomor = baru.pop();
-                    if (nomor) catat('• Nomor dibaca dari baris terbaru (jumlah tidak cocok): ' + nomor);
-                }
-                if (!nomor) return 'tidak terbaca di daftar (SPP tetap tersimpan; ' + bacaBarisSpp().length + ' baris terbaca)';
+                // Daftar bisa belum menyegarkan diri: tunggu sampai ada nomor LEBIH BESAR dari nomor terakhir sebelum simpan,
+                // supaya SPP lama bernilai sama (mis. ST lain Rp7.360.000) tidak terambil.
+                const batas = job.__sppTerakhir || 0;
+                const baru = () => bacaBarisSpp().map(c => c[0].toUpperCase()).filter(n => parseInt(n, 10) > batas).sort();
+                await sampai(() => document.body.innerText.includes('Jenis SPP') && (batas > 0 ? baru().length > 0 : bacaBarisSpp().length > 0), 20000, 500);
+                const kandidat = baru();
+                let nomor = kandidat.length ? kandidat.pop() : '';
+                if (!nomor && batas === 0) { const rows = bacaBarisSpp().filter(c => c.some(x => angka(x) === Math.round(Number(job.perjadin.total)))); nomor = rows.map(c => c[0].toUpperCase()).sort().pop() || ''; }
+                if (!nomor) return 'tidak terbaca di daftar (SPP tetap tersimpan; ' + bacaBarisSpp().length + ' baris terbaca, nomor terakhir sebelum simpan ' + batas + ')';
                 akhir.nomorSpp = nomor; return nomor;
             });
             // Tahap 2: pilih SPP yang baru tersimpan, Ubah, perbaiki nomor di Uraian, Simpan lagi.
