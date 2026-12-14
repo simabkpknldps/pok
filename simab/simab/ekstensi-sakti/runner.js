@@ -383,7 +383,14 @@
 
     // ===== Perjalanan dinas dengan LS: Pembayaran > RUH Pembayaran > Catat/Ubah SPP (Jenis SPP 200 > 230 > 237, Interkoneksi Tagihan, E-Perjadin) =====
     const halamanSpp = () => ({ ada: () => document.body.innerText.includes('Jenis SPP') && /Catat\/Ubah SPP/i.test(document.body.innerText), urutan: [/^Pembayaran$/i, /^RUH Pembayaran$/i, /^Catat\/Ubah SPP$/i], kotak: 'Catat/Ubah SPP' });
-    const bacaBarisSpp = () => [...document.querySelectorAll('tbody tr')].filter(terlihat).filter(tr => !tr.closest('.ui-dialog')).map(tr => [...tr.cells].map(td => bersih(td.textContent, 80))).filter(c => /^\d{3,}[A-Z]$/i.test(c[0] || ''));
+    const bacaBarisSpp = () => {
+        const ambil = (saring) => [...document.querySelectorAll('tbody tr')].filter(saring).filter(tr => !tr.closest('.ui-dialog')).map(tr => {
+            const c = [...tr.cells].map(td => bersih(td.textContent, 80));
+            const k = c.findIndex(x => /^\d{3,}\s*[A-Z]$/i.test(x)); if (k < 0) return null;
+            c[k] = c[k].replace(/\s+/g, ''); if (k > 0) { const [n] = c.splice(k, 1); c.unshift(n); } return c;
+        }).filter(Boolean);
+        const a = ambil(terlihat); return a.length ? a : ambil(() => true);
+    };
     async function jalankanPerjadinLS(job) {
         log = []; akhir = { ok: false, pesan: 'belum selesai' }; const mulai = Date.now();
         try { catat('Versi ekstensi: ' + chrome.runtime.getManifest().version + ' | Perjalanan dinas LS | ' + job.perjadin.noDok + ' | total ' + job.perjadin.total); } catch (e) { }
@@ -468,8 +475,13 @@
             await langkah('Baca nomor SPP yang tersimpan', async () => {
                 await sampai(() => document.body.innerText.includes('Jenis SPP') && bacaBarisSpp().length > 0, 12000, 500);
                 const rows = bacaBarisSpp().filter(c => c.some(x => angka(x) === Math.round(Number(job.perjadin.total))));
-                const nomor = rows.map(c => c[0].toUpperCase()).sort().pop();
-                if (!nomor) return 'tidak terbaca di daftar (SPP tetap tersimpan)';
+                let nomor = rows.map(c => c[0].toUpperCase()).sort().pop();
+                if (!nomor) { // cadangan: nomor tertinggi yang lebih besar dari nomor terakhir sebelum simpan
+                    const baru = bacaBarisSpp().map(c => c[0].toUpperCase()).filter(n => parseInt(n, 10) > (job.__sppTerakhir || 0)).sort();
+                    nomor = baru.pop();
+                    if (nomor) catat('• Nomor dibaca dari baris terbaru (jumlah tidak cocok): ' + nomor);
+                }
+                if (!nomor) return 'tidak terbaca di daftar (SPP tetap tersimpan; ' + bacaBarisSpp().length + ' baris terbaca)';
                 akhir.nomorSpp = nomor; return nomor;
             });
             const nomorFinal = (akhir && akhir.nomorSpp) || '';
