@@ -199,6 +199,12 @@
                 else if (m.status === 'galat') { clearTimeout(batas); galat(m.pesan || 'Terjadi kesalahan.', m.log); }
                 else if (m.status === 'sukses') {
                     clearTimeout(batas);
+                    if (job.cara === 'LS' && !/\d/.test(String(m.spby || ''))) {
+                        // nomor SPP tidak terbaca otomatis: minta diisi manual agar uraian tidak berawalan "(SPM-)" kosong
+                        const x0 = k.isi(`<div style="font-weight:600;color:#b45309;margin-bottom:6px">⚠ SPP tersimpan di SAKTI, nomornya tidak terbaca</div><div style="font-size:13px">Lihat nomor SPP terbaru di daftar SAKTI (contoh 00158T), lalu isi di sini.</div><input id="sk-k-spp" placeholder="00158T" style="margin-top:8px;width:100%;box-sizing:border-box;padding:8px;border:1px solid #cbd5e1;border-radius:8px">${tbl('lanjut', 'Simpan nomor')}`);
+                        const no = await new Promise(res => { x0.querySelector('[data-a=lanjut]').onclick = () => { const v = (x0.querySelector('#sk-k-spp').value || '').replace(/\D/g, ''); if (v) res(v); }; });
+                        m.spby = 'SPM-' + String(parseInt(no, 10)).padStart(4, '0'); m.nomor = m.nomor || no;
+                    }
                     try {
                         await waitSupabaseAuthReady();
                         await tulisHasil(rincian.map(r => ({ id: r.id, uraian: r.uraian || d.uraian })), m.spby, Object.assign({ jenis: job.cara === 'LS' ? 'LS' : job.jenis, awalan: job.cara === 'LS' ? 'SPM' : 'SPBy' }, pj && job.cara !== 'LS' ? { tglBayar: job.tanggal } : {}));
