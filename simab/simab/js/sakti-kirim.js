@@ -116,6 +116,11 @@
         for (const r of daftar) {
             const dasar = String(r.uraian || '').replace(/^\s*\((?:SPBy|SPM)-\d+\)\s*/i, '');
             const isi = { uraian: '(' + awalan + '-' + n + ') ' + dasar, sakti_status: 'sudah', sakti_pada: new Date().toISOString() };
+            if (awalan === 'SPM') {      // LS: simpan nomor SPM dan tanggal SP2D perkiraan (hari ini + 2)
+                const t = new Date(); t.setDate(t.getDate() + 2);
+                isi.nomor_spm = n; isi.tgl_sp2d = t.getFullYear() + '-' + String(t.getMonth() + 1).padStart(2, '0') + '-' + String(t.getDate()).padStart(2, '0');
+                isi.status = 'Selesai';
+            }
             if (opsi && opsi.tglBayar) { isi.tgl_bayar = opsi.tglBayar; isi.status = 'Terbayar'; }
             if (opsi && (opsi.jenis === 'UP' || opsi.jenis === 'TUP')) isi.jenis_bayar = opsi.jenis;     // penanda UP/TUP (kolom jenis_bayar)
             let { error } = await sb.from('kegiatan').update(isi).eq('id', r.id);
