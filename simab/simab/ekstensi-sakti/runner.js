@@ -484,8 +484,8 @@
                 if (!nomor) return 'tidak terbaca di daftar (SPP tetap tersimpan; ' + bacaBarisSpp().length + ' baris terbaca)';
                 akhir.nomorSpp = nomor; return nomor;
             });
-            // Tahap 2: pilih SPP yang baru tersimpan
-            try {, Ubah, perbaiki nomor di Uraian sesuai nomor asli, Simpan lagi.
+            // Tahap 2: pilih SPP yang baru tersimpan, Ubah, perbaiki nomor di Uraian, Simpan lagi.
+            try {
             await langkah('Ubah SPP: pilih baris SPP', async () => {
                 const baris = [...document.querySelectorAll('tbody tr')].filter(terlihat).filter(tr => !tr.closest('.ui-dialog')).filter(tr => [...tr.cells].some(td => /^\d{3,}\s*[A-Z]$/i.test(bersih(td.textContent, 40))));
                 if (!baris.length) throw new Error('Daftar SPP tidak terbaca untuk tahap ubah uraian. SPP sudah tersimpan; ubah uraiannya manual.');
