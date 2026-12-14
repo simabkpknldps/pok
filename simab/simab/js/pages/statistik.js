@@ -176,20 +176,22 @@ function stLoadPegawaiData() {
     const byPegawai = {};
     stKegiatanRows.forEach(k => {
         if (!isPerjadinMak(k.mak)) return;
-        const nama = String(k.pelaksana || '').trim();
+        const nama = String(k.pelaksana || '').trim().replace(/\s+/g, ' ');
         if (!nama || !k.tgl_mulai) return;
+        const kunci = nama.toLowerCase();      // nama yang hanya beda huruf besar/kecil dianggap satu orang
         const d = new Date(k.tgl_mulai);
         if (isNaN(d.getTime())) return;
         const bulanIdx = d.getMonth();
 
-        if (!byPegawai[nama]) {
-            byPegawai[nama] = {
-                nama,
+        if (!byPegawai[kunci]) {
+            byPegawai[kunci] = {
+                nama, varian: {},
                 bulan: Array.from({ length: 12 }, () => ({ selesai: 0, total: 0, rows: [] })),
                 total: 0
             };
         }
-        const b = byPegawai[nama].bulan[bulanIdx];
+        byPegawai[kunci].varian[nama] = (byPegawai[kunci].varian[nama] || 0) + 1;
+        const b = byPegawai[kunci].bulan[bulanIdx];
         b.total++;
         if (k.status === 'Selesai') b.selesai++;
         b.rows.push({
@@ -198,8 +200,10 @@ function stLoadPegawaiData() {
             tglLPT: k.tgl_lpt, tglBayar: k.tgl_bayar, jumlah: k.jumlah, userLogin: k.user,
             status: k.status, tglSP2D: k.tgl_sp2d, nomorSPM: k.nomor_spm
         });
-        byPegawai[nama].total++;
+        byPegawai[kunci].total++;
     });
+    // nama tampilan = ejaan yang paling sering dipakai
+    Object.values(byPegawai).forEach(p => { p.nama = Object.entries(p.varian).sort((a, b) => b[1] - a[1])[0][0]; });
 
     stPegawaiRows = Object.values(byPegawai)
         .sort((a, b) => a.nama.localeCompare(b.nama))
