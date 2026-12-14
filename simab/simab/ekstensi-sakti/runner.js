@@ -484,6 +484,46 @@
                 if (!nomor) return 'tidak terbaca di daftar (SPP tetap tersimpan; ' + bacaBarisSpp().length + ' baris terbaca)';
                 akhir.nomorSpp = nomor; return nomor;
             });
+            // Tahap 2: pilih SPP yang baru tersimpan
+            try {, Ubah, perbaiki nomor di Uraian sesuai nomor asli, Simpan lagi.
+            await langkah('Ubah SPP: pilih baris SPP', async () => {
+                const baris = [...document.querySelectorAll('tbody tr')].filter(terlihat).filter(tr => !tr.closest('.ui-dialog')).filter(tr => [...tr.cells].some(td => /^\d{3,}\s*[A-Z]$/i.test(bersih(td.textContent, 40))));
+                if (!baris.length) throw new Error('Daftar SPP tidak terbaca untuk tahap ubah uraian. SPP sudah tersimpan; ubah uraiannya manual.');
+                const sebut = (tr) => bersih((tr.cells[0] || {}).textContent, 20);
+                const target = (akhir && akhir.nomorSpp && baris.find(tr => sebut(tr).replace(/\s/g, '').toUpperCase() === akhir.nomorSpp)) || baris[0];
+                klik(target.cells[0] || target); await tunggu(700);
+                return 'dipilih ' + sebut(target) + ' (dari ' + baris.length + ' baris' + (target === baris[0] ? ', paling atas' : '') + ')';
+            });
+            await langkah('Ubah SPP: tekan Ubah', async () => {
+                const b = await sampai(() => [...document.querySelectorAll('button')].filter(terlihat).find(x => /^\s*Ubah\s*$/i.test(x.textContent) && !x.disabled && !x.closest('.ui-dialog') && !x.closest('#sk-mn')), 6000, 300);
+                if (!b) throw new Error('Tombol Ubah tidak aktif setelah memilih baris SPP.');
+                klik(b);
+                const f = await sampai(() => { const t = [...document.querySelectorAll('textarea')].filter(terlihat).filter(x => !x.closest('.ui-dialog') && !x.disabled); return t.length ? t : null; }, 15000, 400);
+                if (!f) throw new Error('Form ubah SPP tidak terbuka.'); await tunggu(1200); return 'form ubah terbuka';
+            });
+            await langkah('Ubah SPP: perbaiki Uraian dan Simpan', async () => {
+                const resume = [...document.querySelectorAll('input')].filter(terlihat).map(i => bersih(i.value, 20).replace(/\s/g, '').toUpperCase()).find(v => /^\d{3,}[A-Z]$/.test(v)) || (akhir && akhir.nomorSpp) || '';
+                if (!resume) throw new Error('Nomor SPP (No. Resume Tagihan) tidak terbaca di form ubah.');
+                akhir.nomorSpp = resume;
+                const t = [...document.querySelectorAll('textarea')].filter(terlihat).filter(x => !x.closest('.ui-dialog') && !x.disabled && !x.readOnly)[0];
+                if (!t) throw new Error('Kolom Uraian Pembayaran tidak ditemukan di form ubah.');
+                const baru = String(job.uraian || '').replace('{SPP}', resume + '/' + satker + '/' + tahun).replace('{TGL}', tgl);
+                if (bersih(t.value, 500) === bersih(baru, 500)) {
+                    const kel = [...document.querySelectorAll('button')].filter(terlihat).find(x => /^\s*Keluar\s*$/i.test(x.textContent) && !x.closest('.ui-dialog'));
+                    if (kel) { klik(kel); await tunggu(800); }
+                    return 'uraian sudah memuat nomor ' + resume + ' (tidak disimpan ulang)';
+                }
+                isiNilai(t, baru); await tunggu(400);
+                if (bersih(t.value, 500) !== bersih(baru, 500)) throw new Error('Uraian baru tidak diterima utuh.');
+                const b = [...document.querySelectorAll('button')].filter(terlihat).find(x => /^\s*Simpan\s*$/i.test(x.textContent) && !x.closest('.ui-dialog') && !x.closest('#sk-mn'));
+                if (!b || b.disabled) throw new Error('Tombol Simpan tidak tersedia di form ubah.');
+                klik(b);
+                const hasil = await sampai(() => { const tx = document.body.innerText; if (/Simpan Data Berhasil|Ubah Data Berhasil|Data Berhasil/i.test(tx)) return 'ok'; const g = [...document.querySelectorAll('.ui-growl-item, .ui-toast-message, .ui-messages-error, .alert-danger')].filter(terlihat).map(x => bersih(x.textContent, 160)).find(z => /gagal|tidak|error|harus|wajib/i.test(z)); return g ? 'galat:' + g : null; }, 25000, 400);
+                if (!hasil) throw new Error('RAGU: Tidak ada pemberitahuan hasil Simpan (ubah uraian). Periksa SAKTI.');
+                if (/^galat:/.test(hasil)) throw new Error(hasil.slice(6));
+                return 'uraian diperbarui dengan nomor ' + resume;
+            });
+            } catch (e2) { catat('⚠ Tahap ubah uraian tidak selesai: ' + e2.message + ' (SPP sudah tersimpan; uraian bisa diperbaiki manual).'); }
             const nomorFinal = (akhir && akhir.nomorSpp) || '';
             akhir = { ok: true, nomor: nomorFinal || sppNo, spby: nomorFinal ? 'SPM-' + String(parseInt(nomorFinal, 10)).padStart(4, '0') : (sppNo ? 'SPM-' + String(parseInt(sppNo, 10)).padStart(4, '0') : ''), nomorUraian: sppNo };
             catat('\n■ Selesai (' + Math.round((Date.now() - mulai) / 1000) + ' dtk). SPP LS perjalanan dinas tersimpan di SAKTI' + (nomorFinal && sppNo && nomorFinal !== sppNo ? ' — PERHATIAN: uraian memuat ' + sppNo + ' tetapi nomor SPP di SAKTI ' + nomorFinal : '') + '.');
