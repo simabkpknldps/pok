@@ -155,7 +155,7 @@
             const idn = ambilIdentitas();
             let pos = LKCore.bahanPenjelasan(LK.ini, LK.lalu).filter(p => timpa || !(LK.manual[p.id] || '').trim());
             if (!pos.length) { st.textContent = 'Semua pos sudah terisi.'; return; }
-            let selesai = 0, gagal = 0;
+            let selesai = 0, gagal = 0, galat = '';
             for (let i = 0; i < pos.length; i += 10) {
                 const bagian = pos.slice(i, i + 10);
                 b.innerHTML = '<i class="fa-solid fa-spinner fa-spin mr-1"></i>Jarwo menulis ' + Math.min(i + 10, pos.length) + '/' + pos.length + '...';
@@ -163,10 +163,11 @@
                     const j = await panggilJarwo({ mode: 'lk_penjelasan', kantor_nama: idn.kantor, tahun_lk: idn.tahun, pos: bagian });
                     const hasil = (j.penjelasan || (j.draft && j.draft.penjelasan) || {});
                     bagian.forEach(p => { const t = hasil[p.id]; if (t && String(t).trim()) { LK.manual[p.id] = String(t).trim(); selesai++; } else gagal++; });
-                } catch (e) { gagal += bagian.length; st.innerHTML = '<span style="color:#ff3b30">' + esc(e.message) + '</span>'; }
+                } catch (e) { gagal += bagian.length; galat = e.message || String(e); }
                 simpan(); tampilPenjelasan();
             }
-            st.innerHTML = `<span style="color:${gagal ? '#ff9500' : '#34c759'}">${selesai} pos ditulis Jarwo${gagal ? ', ' + gagal + ' gagal (ulangi lagi untuk yang kosong)' : ''}. Mohon dikoreksi; teks "[Isi penyebab: ...]" perlu Anda lengkapi.</span>`;
+            st.innerHTML = `<span style="color:${gagal ? '#ff9500' : '#34c759'}">${selesai} pos ditulis Jarwo${gagal ? ', ' + gagal + ' gagal (ulangi lagi untuk yang kosong)' : ''}. Mohon dikoreksi; teks "[Isi penyebab: ...]" perlu Anda lengkapi.</span>`
+                + (galat ? `<div style="color:#ff3b30" class="mt-1">Galat dari Jarwo: ${esc(galat)}${/pesan kosong/i.test(galat) ? ' (fungsi Jarwo di Supabase belum diperbarui; deploy ulang fungsi jarwo)' : ''}</div>` : '');
         } finally { b.disabled = false; b.innerHTML = awal; }
     }
 
