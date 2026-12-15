@@ -145,7 +145,7 @@
         });
         perhatian.sort((x, y) => x.p - y.p || (y.a.blokir + y.a.pagu) - (x.a.blokir + x.a.pagu));
 
-        const seksiList = Object.entries(seksi).map(([nama, v]) => ({ nama, ...v })).sort((a, b) => b.pagu - a.pagu);
+        const seksiList = Object.entries(seksi).map(([nama, v]) => ({ nama, ...v })).sort((a, b) => (pct(b.real, b.pagu - b.blokir) - pct(a.real, a.pagu - a.blokir)) || (b.pagu - a.pagu));
 
         return {
             tot, sd, jenis, seksiList, status, perhatian,
