@@ -1,0 +1,73 @@
+<div id="lk-root">
+  <div class="ios-panel p-5 mb-4">
+    <div class="text-[15px] font-semibold mb-1"><i class="fa-solid fa-book mr-2" style="color:var(--ios-blue)"></i>Laporan Keuangan (LK dan CaLK)</div>
+    <div class="text-sm" style="color:var(--label-secondary)">
+      Unggah Excel hasil unduhan MyIntress/Monsakti (tahun 2025 dari SPAN-Intress), lalu SiMAB menyusun dokumen Word:
+      sampul, kata pengantar, ringkasan, LRA, Neraca, LO, LPE, CaLK bagian A sampai F, dan lampiran.
+      Tidak ada data yang dikirim ke server; berkas dibaca di browser Anda.
+    </div>
+    <details class="mt-3 text-sm">
+      <summary class="cursor-pointer font-semibold">Apa yang diisi otomatis dan apa yang harus Anda isi sendiri</summary>
+      <div class="mt-2" style="color:var(--label-secondary)">
+        <b>Otomatis:</b> semua angka dan tabel, kalimat narasi baku ("Saldo ... adalah sebesar ... mengalami kenaikan ... persen"), rincian per akun dari Neraca Percobaan, perbandingan dengan tahun lalu, pemeriksaan Neraca seimbang dan LPE cocok.<br>
+        <b>Anda isi:</b> penjelasan penyebab naik/turun tiap pos (kolom di bawah; yang kosong ditandai kuning di Word), profil kantor (A.1), rincian yang tidak ada di 8 berkas (rincian BMN/SIMAK, umur piutang, LPJ Bendahara, saldo rekening, SHR).<br>
+        <b>Perbandingan per akun dengan tahun lalu</b> baru muncul bila Anda juga mengunggah set berkas tahun lalu (opsional).
+      </div>
+    </details>
+  </div>
+
+  <div class="ios-panel p-5 mb-4">
+    <div class="text-[15px] font-semibold mb-2">1. Unggah berkas Excel</div>
+    <div class="grid sm:grid-cols-2 gap-4">
+      <div>
+        <div class="text-sm font-semibold mb-1">Tahun berjalan (wajib)</div>
+        <input type="file" id="lk-file" accept=".xlsx,.xls" multiple class="ios-field">
+        <div id="lk-ceklis" class="text-sm mt-2"></div>
+      </div>
+      <div>
+        <div class="text-sm font-semibold mb-1">Tahun lalu (opsional, untuk pembanding per akun)</div>
+        <input type="file" id="lk-file-lalu" accept=".xlsx,.xls" multiple class="ios-field">
+        <div id="lk-ceklis-lalu" class="text-sm mt-2"></div>
+      </div>
+    </div>
+    <div id="lk-status" class="text-sm mt-3"></div>
+  </div>
+
+  <div id="lk-lanjut" class="hidden">
+    <div class="ios-panel p-5 mb-4">
+      <div class="text-[15px] font-semibold mb-2">2. Periksa ringkasan</div>
+      <div id="lk-ringkas" class="grid sm:grid-cols-3 gap-3 mb-3"></div>
+      <div id="lk-periksa" class="text-sm"></div>
+    </div>
+
+    <div class="ios-panel p-5 mb-4">
+      <div class="text-[15px] font-semibold mb-2">3. Identitas dokumen</div>
+      <div class="grid sm:grid-cols-2 gap-3 text-sm">
+        <label>Nama kantor<input id="lk-kantor" class="ios-field"></label>
+        <label>Tahun anggaran<input id="lk-tahun" type="number" class="ios-field"></label>
+        <label>Status laporan<select id="lk-status-lap" class="ios-field"><option>Unaudited</option><option>Audited</option><option>Interim</option></select></label>
+        <label>Kota penandatangan<input id="lk-kota" class="ios-field" placeholder="Denpasar"></label>
+        <label>Tanggal tanda tangan<input id="lk-tgl" type="date" class="ios-field"></label>
+        <label>Nama Kepala Kantor<input id="lk-kepala" class="ios-field"></label>
+        <label>NIP<input id="lk-nip" class="ios-field"></label>
+        <label>Alamat sampul (3 baris)
+          <input id="lk-al1" class="ios-field mb-1"><input id="lk-al2" class="ios-field mb-1"><input id="lk-al3" class="ios-field">
+        </label>
+      </div>
+      <label class="block text-sm mt-3">Profil kantor (A.1), tiap paragraf satu baris
+        <textarea id="lk-profil" rows="4" class="ios-field" placeholder="Dasar hukum, tugas dan fungsi, visi misi, struktur organisasi, jumlah pegawai..."></textarea>
+      </label>
+    </div>
+
+    <div class="ios-panel p-5 mb-4">
+      <div class="text-[15px] font-semibold mb-1">4. Penjelasan per pos (opsional, tersimpan di browser ini)</div>
+      <div class="text-sm mb-2" style="color:var(--label-secondary)">Hanya pos yang bersaldo ditampilkan. Kosongkan bila belum siap; di Word akan ada penanda kuning untuk diisi.</div>
+      <div id="lk-penjelasan"></div>
+    </div>
+
+    <div class="ios-panel p-4 sticky bottom-2 flex flex-wrap items-center gap-3" style="box-shadow:0 8px 24px rgba(0,0,0,.15)">
+      <div id="lk-aksi-info" class="text-sm flex-1"></div>
+      <button id="lk-btnBuat" class="btn-ios px-4 py-2 text-sm font-semibold" style="background:var(--ios-blue);color:#fff"><i class="fa-solid fa-file-word mr-1"></i>Buat Word (.docx)</button>
+    </div>
+  </div>
+</div>
