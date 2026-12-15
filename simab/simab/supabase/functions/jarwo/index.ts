@@ -636,6 +636,37 @@ async function susunLpt(b: any) {
   throw new Error("Gagal menyusun konsep LPT. " + errs.join(" | "));
 }
 
+const LK_PROMPT = `Kamu Jarwo, asisten penyusun Catatan atas Laporan Keuangan (CaLK) instansi pemerintah (SAP akrual). Tugas: tulis alinea "Penjelasan" untuk tiap pos berdasarkan HANYA angka yang diberikan.
+Aturan keras:
+- Bahasa Indonesia baku, gaya CaLK, 2 sampai 4 kalimat per pos, nilai ditulis format Rp1.234.567 (titik ribuan).
+- Sebutkan perubahan dibanding tahun lalu (naik/turun, selisih rupiah, persen) dan akun yang paling berkontribusi (dari daftar akun) beserta porsinya.
+- DILARANG mengarang sebab, peristiwa, kebijakan, atau nama pihak yang tidak ada di data. Bila penyebab tidak dapat dilihat dari angka, akhiri dengan kalimat penanda persis: "[Isi penyebab: ...]" berisi petunjuk singkat apa yang perlu diisi petugas.
+- Jika tahun lalu 0 atau tidak ada, tulis bahwa pos baru muncul pada tahun ini.
+- Jangan membuat pos yang tidak diminta. Setiap id yang diminta harus ada di hasil.
+Keluaran: JSON saja, bentuk {"penjelasan":{"<id>":"<teks>"}}.`;
+
+async function susunLk(b: any) {
+  const text = LK_PROMPT + "\n\n=== ENTITAS ===\n" + String(b.kantor_nama || "").slice(0, 200) + " tahun " + Number(b.tahun_lk || 0) +
+    "\n\n=== POS ===\n" + JSON.stringify((Array.isArray(b.pos) ? b.pos : []).slice(0, 14)).slice(0, 24000);
+  const errs: string[] = [];
+  if (keys("GEMINI_KEYS").length) {
+    try {
+      const r = await withModels(GEMINI_EXTRACT_MODELS, (mdl) => withKeys("GEMINI_KEYS", (key) =>
+        post(`https://generativelanguage.googleapis.com/v1beta/models/${mdl}:generateContent`,
+          { contents: [{ parts: [{ text }] }], generationConfig: { responseMimeType: "application/json", temperature: 0.2 } }, { "x-goog-api-key": key })));
+      return parseJson(r.candidates?.[0]?.content?.parts?.[0]?.text || "{}");
+    } catch (e) { errs.push("gemini: " + String(e).slice(0, 120)); }
+  }
+  if (keys("OPENROUTER_KEYS").length) {
+    try {
+      const r = await withModels(OR_MODELS, (model) => withKeys("OPENROUTER_KEYS", (key) =>
+        post("https://openrouter.ai/api/v1/chat/completions", { model, temperature: 0.2, messages: [{ role: "user", content: text }] }, { Authorization: `Bearer ${key}` })));
+      return parseJson(r.choices?.[0]?.message?.content || "{}");
+    } catch (e) { errs.push("openrouter: " + String(e).slice(0, 120)); }
+  }
+  throw new Error("Gagal menyusun penjelasan LK. " + errs.join(" | "));
+}
+
 Deno.serve(async (req: Request) => {
   deadline = Date.now() + 100_000;
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
@@ -648,6 +679,7 @@ Deno.serve(async (req: Request) => {
     if (!c.kantor) return json({ error: "kantor kosong" }, 400);
 
     if (b.mode === "info_perbendaharaan") return json(await infoPerbendaharaan(b, c));
+    if (b.mode === "lk_penjelasan") return json(await susunLk(b));
     if (b.mode === "lpt") return json({ draft: await susunLpt(b) });
     if (b.mode === "extract") {
       if (!b.file?.data || !b.file?.mime) return json({ error: "file kosong" }, 400);
