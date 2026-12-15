@@ -228,7 +228,7 @@ async function checkAndUpdateLpt(items, forceRefresh) {
             const pad = (x) => String(x).replace(/\D/g, '').padStart(4, '0');
             const spmKol = m.nomor_spm ? 'SPM-' + pad(m.nomor_spm) : '';
             let n = '';
-            if (jenis === 'SPM') n = 'LS / SPM-' + pad(t[2]);
+            if (jenis === 'SPM') n = 'LS / SPM-' + pad(m.nomor_spm ? m.nomor_spm : t[2]);   // kolom nomor_spm lebih tepercaya daripada awalan uraian
             else if (jenis === 'SPBY') n = 'SPBy-' + t[2] + (spmKol ? ' / ' + spmKol : '');
             else n = spmKol;
             if (n && !spm.includes(n)) spm.push(n);
