@@ -21,6 +21,7 @@ const FITUR_POPUP = {
 
 // Terbaru paling atas. untuk: 'semua' | 'admin' (admin kantor & superadmin)
 const FITUR_UPDATE = [
+    { id: 'u-2026-12-15-laporan-keuangan', tanggal: '2026-12-15', untuk: 'admin', judul: 'Menu baru: Laporan Keuangan', isi: 'Unggah Excel hasil unduhan MyIntress, SiMAB menyusun dokumen Word LK dan CaLK (sampul, ringkasan, LRA, Neraca, LO, LPE, CaLK A sampai F, lampiran). Angka dan narasi baku terisi otomatis; penjelasan sebab naik/turun diisi di halaman.' },
     { id: 'u-2026-12-04-register-ulang', tanggal: '2026-12-04', untuk: 'semua', judul: 'Add-on: No. Register tidak muncul pada detil berikutnya', isi: 'Perbaikan: saat merekam lebih dari satu detil, bila KPPN dan No. Register tidak muncul karena Sumber Dana sudah terisi, add-on memilih ulang Sumber Dana lalu melanjutkan. Butuh add-on SAKTI versi 0.10.7.' },
     { id: 'u-2026-12-04-balasan-bot', tanggal: '2026-12-04', untuk: 'admin', judul: 'Pantau balasan ke nomor bot', isi: 'Di halaman Pengingat LPT ada tombol Cek balasan (superadmin): menampilkan pesan WhatsApp yang dikirim pegawai ke nomor bot. Perlu pembaruan bot (catatBalasanSimab) dan menjalankan ulang supabase-pengingat-lpt.sql.' },
     { id: 'u-2026-12-04-pengingat-popup', tanggal: '2026-12-04', untuk: 'admin', judul: 'Pengingat WhatsApp per nomor ST', isi: 'Di Daftar Kegiatan (menu aksi baris perjalanan dinas) dan di halaman Pengingat LPT kini ada popup WhatsApp: pilih nomor ST, pilih siapa saja penerimanya, pilih jenis pesan dan sunting isinya sebelum dikirim. Jalankan ulang supabase-pengingat-lpt.sql.' },
