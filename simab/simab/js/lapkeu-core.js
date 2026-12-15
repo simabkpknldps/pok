@@ -283,7 +283,7 @@
         const manual = o.manual || {};
         const tglAkhir = '31 Desember ' + T, kantor = o.kantor || '[Nama Kantor]';
         const FONT = 'Arial';
-        const LEBAR = 9638;
+        const LEBAR = 8706;
 
         // --- unsur dasar
         const runs = (t, f) => teks(t).split(/(\[[^\]]+\])/).filter(x => x !== '').map(s => new TextRun(Object.assign({ text: s, font: FONT, size: 20 }, f || {}, /^\[[^\]]+\]$/.test(s) ? { highlight: 'yellow' } : {})));
@@ -296,10 +296,9 @@
         };
         // judul pos dengan keterangan di margin kiri (nama pos dan nilainya), seperti CaLK contoh
         const judulPos = (t, nama, nilaiPos) => {
-            const tanpa = { top: { style: BorderStyle.NIL, size: 0, color: 'auto' }, bottom: { style: BorderStyle.NIL, size: 0, color: 'auto' }, left: { style: BorderStyle.NIL, size: 0, color: 'auto' }, right: { style: BorderStyle.NIL, size: 0, color: 'auto' } };
-            const kiri = new TableCell({ width: { size: 1700, type: WidthType.DXA }, borders: tanpa, margins: { top: 0, bottom: 0, left: 0, right: 80 }, children: [new Paragraph({ children: [new TextRun({ text: nama, font: FONT, size: 15, italics: true, color: '2E75B6' })], spacing: { before: 200, after: 0 } }), new Paragraph({ children: [new TextRun({ text: 'Rp' + gr(nilaiPos || 0), font: FONT, size: 15, italics: true, color: '2E75B6' })], spacing: { after: 0 } })] });
-            const kanan = new TableCell({ width: { size: LEBAR - 1700, type: WidthType.DXA }, borders: tanpa, margins: { top: 0, bottom: 60, left: 120, right: 0 }, children: [judul(t, 3)] });
-            return new Table({ layout: docx.TableLayoutType ? docx.TableLayoutType.FIXED : undefined, width: { size: LEBAR, type: WidthType.DXA }, columnWidths: [1700, LEBAR - 1700], borders: { top: { style: BorderStyle.NIL, size: 0, color: 'auto' }, bottom: { style: BorderStyle.NIL, size: 0, color: 'auto' }, left: { style: BorderStyle.NIL, size: 0, color: 'auto' }, right: { style: BorderStyle.NIL, size: 0, color: 'auto' }, insideHorizontal: { style: BorderStyle.NIL, size: 0, color: 'auto' }, insideVertical: { style: BorderStyle.NIL, size: 0, color: 'auto' } }, rows: [new TableRow({ cantSplit: true, children: [kiri, kanan] })] });
+            const FR = { type: 'absolute', position: { x: -1750, y: 0 }, width: 1600, height: 300, anchor: { horizontal: docx.FrameAnchorType.MARGIN, vertical: docx.FrameAnchorType.TEXT }, rule: docx.HeightRule ? docx.HeightRule.AUTO : undefined, wrap: 'around' };
+            const kecil = x => new Paragraph({ frame: FR, alignment: AlignmentType.LEFT, spacing: { before: 0, after: 0 }, children: [new TextRun({ text: x, font: FONT, size: 15, italics: true, color: '2E75B6' })] });
+            return [kecil(nama), kecil('Rp' + gr(nilaiPos || 0)), judul(t, 3)];
         };
         // daftar isi statis (judul + nomor halaman lewat PAGEREF); tetap terbaca di LibreOffice dan Word
         const daftarIsi = () => HEADS.map(h => new Paragraph({
@@ -462,7 +461,7 @@
         const belP = {}; ((prev.belanja && prev.belanja.akun) || []).forEach(a => { belP[a.kode] = a.netto; });
         bar.forEach(b => {
             const cur = nilai(b.r, 1), lalu = nilai(b.r, 5), ang = nilai(b.r, 0);
-            B.push(judulPos(b.id + ' ' + b.nama, b.nama, cur));
+            B.push(...judulPos(b.id + ' ' + b.nama, b.nama, cur));
             if (!cur && !lalu) { B.push(para('Realisasi ' + b.nama + ' per tanggal ' + tglAkhir + ' dan ' + P + ' adalah masing-masing sebesar Rp0 dan Rp0. Tidak terdapat realisasi ' + b.nama.toLowerCase() + ' pada tahun ' + T + '.')); return; }
             B.push(para('Realisasi ' + b.nama + ' per tanggal ' + tglAkhir + ' dan ' + P + ' adalah masing-masing sebesar ' + rp(cur) + ' dan ' + rp(lalu) + ' atau ' + persenReal(cur, ang) + ' persen dari anggaran ' + T + ' sebesar ' + rp(ang) + '. Realisasi tersebut mengalami ' + naikTurun(cur - lalu) + ' sebesar ' + fp(pc(cur, lalu)).replace(/[()]/g, '') + ' persen dibandingkan realisasi tahun ' + P + '.'));
             const akun = set.belanja ? set.belanja.akun.filter(a => a.kode.startsWith(awalBel[b.id])) : [];
@@ -486,7 +485,7 @@
         POS_C.forEach(p => {
             const r = p[2].map(l => baris(set, 'neraca', l)).find(Boolean);
             const cur = nilai(r, 0), lalu = nilai(r, 1);
-            C.push(judulPos(p[0] + ' ' + p[1], p[1], cur));
+            C.push(...judulPos(p[0] + ' ' + p[1], p[1], cur));
             if (!cur && !lalu) { C.push(para('Saldo ' + p[1] + ' per tanggal ' + tglAkhir + ' dan ' + P + ' adalah masing-masing sebesar Rp0 dan Rp0. Tidak terdapat saldo pada pos ini.')); return; }
             C.push(para('Saldo ' + p[1] + ' per tanggal ' + tglAkhir + ' dan ' + P + ' adalah masing-masing sebesar ' + rp(cur) + ' dan ' + rp(lalu) + (lalu ? ', mengalami ' + naikTurun(cur - lalu) + ' sebesar ' + fp(pc(cur, lalu)).replace(/[()]/g, '') + ' persen.' : '.')));
             const detil = akrual.filter(a => posAkun(a.kode) === p[0]);
@@ -508,7 +507,7 @@
         const pakaiD = new Set();
         POS_D.forEach(p => {
             const r = loBar(p[2]), cur = nilai(r, 0), lalu = nilai(r, 1);
-            D.push(judulPos(p[0] + ' ' + p[1], p[1], cur));
+            D.push(...judulPos(p[0] + ' ' + p[1], p[1], cur));
             if (!cur && !lalu) { D.push(para('Jumlah ' + p[1] + ' untuk periode yang berakhir pada ' + tglAkhir + ' dan ' + P + ' adalah masing-masing sebesar Rp0 dan Rp0. Tidak terdapat transaksi pada pos ini.')); return; }
             D.push(para('Jumlah ' + p[1] + ' untuk periode yang berakhir pada ' + tglAkhir + ' dan ' + P + ' adalah masing-masing sebesar ' + rp(cur) + ' dan ' + rp(lalu) + (lalu ? '. Pos ini mengalami ' + naikTurun(cur - lalu) + ' sebesar ' + fp(pc(cur, lalu)).replace(/[()]/g, '') + ' persen dibandingkan tahun ' + P + '.' : '.')));
             const detil = akrual.filter(a => /^[45]/.test(a.kode) && p[3].some(x => a.kode.startsWith(x)) && !pakaiD.has(a.kode));
@@ -516,7 +515,7 @@
                 const lp = {}; akrualP.forEach(a => { lp[a.kode] = (a.kode[0] === '4') ? a.kredit - a.debet : a.debet - a.kredit; });
                 detil.forEach(a => pakaiD.add(a.kode));
                 D.push(caption('Rincian ' + p[1] + ' TA ' + T + (akrualP.length ? ' dan ' + P : '')),
-                    tabel(['KODE / URAIAN', String(T), String(P), '%'], detil.map(a => { const v = (a.kode[0] === '4') ? a.kredit - a.debet : a.debet - a.kredit; return [a.kode + ' ' + a.nama, fmt(v), akrualP.length ? fmt(lp[a.kode] || 0) : '', akrualP.length ? fp(pc(v, lp[a.kode] || 0)) : '']; }).concat([{ tebal: true, k: ['Jumlah (sesuai LO)', fmt(cur), fmt(lalu), fp(pc(cur, lalu))] }]), [52, 20, 20, 8]), spasi());
+                    tabel(['KODE / URAIAN', String(T), String(P), '%'], detil.map(a => { const v = (a.kode[0] === '4') ? a.kredit - a.debet : a.debet - a.kredit; return [a.kode + ' ' + a.nama, fmt(v), akrualP.length ? fmt(lp[a.kode] || 0) : '', akrualP.length ? fp(pc(v, lp[a.kode] || 0)) : '']; }).concat([{ tebal: true, k: ['Jumlah (sesuai LO)', fmt(cur), fmt(lalu), fp(pc(cur, lalu))] }]), [48, 20, 20, 12]), spasi());
             }
             D.push(...penjelasan(p[0], true));
         });
@@ -530,7 +529,7 @@
         const posE = [['E.1', 'Ekuitas Awal', 'ekuitas awal'], ['E.2', 'Surplus (Defisit) LO', 'surplus/defisit-lo'], ['E.3', 'Dampak Kumulatif Perubahan Kebijakan/Kesalahan Mendasar', 'dampak kumulatif perubahan kebijakan/kesalahan mendasar'], ['E.4', 'Koreksi yang Menambah/Mengurangi Ekuitas', 'koreksi yang menambah/mengurang'], ['E.5', 'Transaksi Antar Entitas', 'transaksi antar entitas'], ['E.6', 'Ekuitas Akhir', 'ekuitas akhir']];
         posE.forEach(p => {
             const r = lpeBar(p[2]), cur = nilai(r, 0), lalu = nilai(r, 1);
-            E.push(judulPos(p[0] + ' ' + p[1], p[1], cur));
+            E.push(...judulPos(p[0] + ' ' + p[1], p[1], cur));
             if (!cur && !lalu) { E.push(para(p[1] + ' pada ' + tglAkhir + ' dan ' + P + ' adalah masing-masing sebesar Rp0 dan Rp0.')); return; }
             E.push(para(p[1] + ' pada ' + tglAkhir + ' dan ' + P + ' adalah masing-masing sebesar ' + rp(cur) + ' dan ' + rp(lalu) + '.'));
             if (p[0] === 'E.4' && set.lpe) E.push(tabel(['URAIAN', String(T), String(P)], set.lpe.rows.filter(x => x.v.length && /penyesuaian|koreksi|selisih/.test(x.n) && x.n !== 'koreksi yang menambah/mengurang').map(x => [x.label.trim(), fmt(x.v[0]), fmt(x.v[1])]), [60, 20, 20]), spasi());
@@ -559,7 +558,7 @@
         L.push(para('[Lampiran lain yang dilampirkan secara manual: Kertas Kerja Telaah LK, LPJ Bendahara, Laporan Saldo Rekening, Rincian Penyusutan Aset Tetap, SHR]', { after: 120 }));
 
         const footer = new Footer({ children: [new Paragraph({ alignment: AlignmentType.CENTER, children: [new TextRun({ children: [PageNumber.CURRENT], font: FONT, size: 18 })] })] });
-        const prop = { page: { size: { width: 11906, height: 16838 }, margin: { top: 1134, bottom: 1134, left: 1134, right: 1134 } } };
+        const prop = { page: { size: { width: 11906, height: 16838 }, margin: { top: 1134, bottom: 1134, left: 1960, right: 1240 } } };
         return new Document({
             creator: 'SiMAB', title: 'Laporan Keuangan ' + T + ' ' + kantor,
             features: { updateFields: true },
