@@ -155,9 +155,10 @@
     function baris(set, jenis, label, opsi) {
         const d = set && set[jenis]; if (!d || !d.rows) return null;
         const n = norm(label); const semua = d.rows.filter(r => r.v.length);
-        const cocok = semua.filter(r => r.n === n);
+        const tanpaNo = x => x.replace(/^(\d+|[a-z]|[ivx]+)\.\s*/, '');
+        const cocok = semua.filter(r => r.n === n || tanpaNo(r.n) === n);
         if (cocok.length) return (opsi && opsi.terakhir) ? cocok[cocok.length - 1] : cocok[0];
-        return semua.find(r => r.n.startsWith(n)) || null;
+        return semua.find(r => r.n.startsWith(n) || tanpaNo(r.n).startsWith(n)) || null;
     }
     const nilai = (r, i) => (r && r.v[i] != null ? r.v[i] : 0);
 
@@ -566,7 +567,39 @@
         return hasil;
     }
 
-    const API = { JENIS, URUTAN, klasifikasi, tahunDariRows, identitasDariRows, parse, ringkas, periksa, buatDokumen, daftarPenjelasan, fmt, rp, fp, pc, norm };
+    // bahan untuk Jarwo: tiap pos bersaldo + akun pembentuk (tahun ini dan lalu). Hanya angka, tanpa karangan.
+    function bahanPenjelasan(set, prev) {
+        prev = prev || {};
+        const hasil = [], akrual = (set.nercobA && set.nercobA.akun) || [], akrualP = (prev.nercobA && prev.nercobA.akun) || [];
+        const mapP = {}; akrualP.forEach(a => { mapP[a.kode] = a; });
+        const pref = []; POS_C.forEach(p => p[3].forEach(x => pref.push([x, p[0]]))); pref.sort((a, b) => b[0].length - a[0].length);
+        const posAkun = k => { const h = pref.find(x => k.startsWith(x[0])); return h ? h[1] : null; };
+        const S = ringkas(set);
+        const lra = l => baris(set, 'lra', l);
+        const tambah = (id, nama, cur, lalu, akun) => { if (cur || lalu) hasil.push({ id, nama, cur: Math.round(cur), lalu: Math.round(lalu), akun: (akun || []).slice(0, 12) }); };
+        const pendP = {}; ((prev.pendapatan && prev.pendapatan.akun) || []).forEach(a => { pendP[a.kode] = a.netto; });
+        tambah('B.1', 'Realisasi Pendapatan', S.pendReal, S.pendRealL, ((set.pendapatan && set.pendapatan.akun) || []).map(a => ({ nama: a.nama, cur: Math.round(a.netto), lalu: pendP[a.kode] != null ? Math.round(pendP[a.kode]) : null })));
+        const belP = {}; ((prev.belanja && prev.belanja.akun) || []).forEach(a => { belP[a.kode] = a.netto; });
+        [['B.3', 'Belanja Pegawai', 'belanja pegawai', '51'], ['B.4', 'Belanja Barang', 'belanja barang', '52'], ['B.5', 'Belanja Modal', 'belanja modal', '53'], ['B.6', 'Belanja Bantuan Sosial', 'belanja bantuan sosial', '57']].forEach(j => {
+            const r = lra(j[2]);
+            tambah(j[0], j[1], nilai(r, 1), nilai(r, 5), ((set.belanja && set.belanja.akun) || []).filter(a => a.kode.startsWith(j[3])).map(a => ({ nama: a.nama, cur: Math.round(a.netto), lalu: belP[a.kode] != null ? Math.round(belP[a.kode]) : null })));
+        });
+        POS_C.forEach(p => {
+            const r = p[2].map(l => baris(set, 'neraca', l)).find(Boolean);
+            tambah(p[0], p[1], nilai(r, 0), nilai(r, 1), akrual.filter(a => posAkun(a.kode) === p[0]).map(a => ({ nama: a.nama, cur: Math.round(saldoAkun(a)), lalu: mapP[a.kode] ? Math.round(saldoAkun(mapP[a.kode])) : null })));
+        });
+        POS_D.forEach(p => {
+            const r = baris(set, 'lo', p[2], { terakhir: p[2] === 'pos luar biasa' });
+            const v = a => (a.kode[0] === '4') ? a.kredit - a.debet : a.debet - a.kredit;
+            tambah(p[0], p[1], nilai(r, 0), nilai(r, 1), akrual.filter(a => /^[45]/.test(a.kode) && p[3].some(x => a.kode.startsWith(x))).map(a => ({ nama: a.nama, cur: Math.round(v(a)), lalu: mapP[a.kode] ? Math.round(v(mapP[a.kode])) : null })));
+        });
+        tambah('E.2', 'Surplus (Defisit) LO', S.surplus[0], S.surplus[1], []);
+        tambah('E.4', 'Koreksi yang Menambah/Mengurangi Ekuitas', S.koreksi[0], S.koreksi[1], []);
+        tambah('E.5', 'Transaksi Antar Entitas', S.antarEntitas[0], S.antarEntitas[1], akrual.filter(a => /^313/.test(a.kode)).map(a => ({ nama: a.nama, cur: Math.round(a.kredit - a.debet), lalu: mapP[a.kode] ? Math.round(mapP[a.kode].kredit - mapP[a.kode].debet) : null })));
+        return hasil;
+    }
+
+    const API = { JENIS, URUTAN, klasifikasi, tahunDariRows, identitasDariRows, parse, ringkas, periksa, buatDokumen, daftarPenjelasan, bahanPenjelasan, fmt, rp, fp, pc, norm };
     root.LKCore = API;
     if (typeof module !== 'undefined' && module.exports) module.exports = API;
 })(typeof window !== 'undefined' ? window : globalThis);

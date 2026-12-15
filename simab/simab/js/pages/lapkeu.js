@@ -130,6 +130,46 @@
         el('lk-penjelasan').querySelectorAll('textarea').forEach(t => t.oninput = () => { LK.manual[t.dataset.lkId] = t.value; simpan(); });
     }
 
+    async function panggilJarwo(body) {
+        await waitSupabaseAuthReady();
+        const { data } = await sb.auth.getSession();
+        const jwt = data && data.session && data.session.access_token;
+        if (!jwt) throw new Error('Sesi login habis, silakan login ulang.');
+        const r = await fetch(SUPABASE_URL + '/functions/v1/jarwo', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + jwt, apikey: SUPABASE_KEY },
+            body: JSON.stringify({ ...body, kantor: getKantorAktif(), tahun: await getTahunAktif() }),
+            signal: AbortSignal.timeout(130000)
+        });
+        const j = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(j.error || ('Error ' + r.status));
+        return j;
+    }
+
+    // Jarwo menyusun penjelasan dari angka; yang sudah Anda isi tidak ditimpa kecuali dicentang
+    async function minta() {
+        const b = el('lk-btnJarwo'), st = el('lk-jarwo-status');
+        const timpa = el('lk-jarwo-timpa').checked;
+        const awal = b.innerHTML; b.disabled = true;
+        try {
+            const idn = ambilIdentitas();
+            let pos = LKCore.bahanPenjelasan(LK.ini, LK.lalu).filter(p => timpa || !(LK.manual[p.id] || '').trim());
+            if (!pos.length) { st.textContent = 'Semua pos sudah terisi.'; return; }
+            let selesai = 0, gagal = 0;
+            for (let i = 0; i < pos.length; i += 10) {
+                const bagian = pos.slice(i, i + 10);
+                b.innerHTML = '<i class="fa-solid fa-spinner fa-spin mr-1"></i>Jarwo menulis ' + Math.min(i + 10, pos.length) + '/' + pos.length + '...';
+                try {
+                    const j = await panggilJarwo({ mode: 'lk_penjelasan', kantor_nama: idn.kantor, tahun_lk: idn.tahun, pos: bagian });
+                    const hasil = (j.penjelasan || (j.draft && j.draft.penjelasan) || {});
+                    bagian.forEach(p => { const t = hasil[p.id]; if (t && String(t).trim()) { LK.manual[p.id] = String(t).trim(); selesai++; } else gagal++; });
+                } catch (e) { gagal += bagian.length; st.innerHTML = '<span style="color:#ff3b30">' + esc(e.message) + '</span>'; }
+                simpan(); tampilPenjelasan();
+            }
+            st.innerHTML = `<span style="color:${gagal ? '#ff9500' : '#34c759'}">${selesai} pos ditulis Jarwo${gagal ? ', ' + gagal + ' gagal (ulangi lagi untuk yang kosong)' : ''}. Mohon dikoreksi; teks "[Isi penyebab: ...]" perlu Anda lengkapi.</span>`;
+        } finally { b.disabled = false; b.innerHTML = awal; }
+    }
+
     async function buat() {
         const b = el('lk-btnBuat'), info = el('lk-aksi-info');
         const awal = b.innerHTML; b.disabled = true; b.innerHTML = '<i class="fa-solid fa-spinner fa-spin mr-1"></i>Menyusun...';
@@ -155,6 +195,7 @@
         el('lk-file').onchange = e => pilihIni(e.target.files).catch(x => { el('lk-status').innerHTML = '<span style="color:#ff3b30">' + esc(x.message) + '</span>'; });
         el('lk-file-lalu').onchange = e => pilihLalu(e.target.files).catch(x => { el('lk-status').innerHTML = '<span style="color:#ff3b30">' + esc(x.message) + '</span>'; });
         el('lk-btnBuat').onclick = buat;
+        el('lk-btnJarwo').onclick = minta;
         ['lk-kantor', 'lk-tahun', 'lk-status-lap', 'lk-kota', 'lk-tgl', 'lk-kepala', 'lk-nip', 'lk-al1', 'lk-al2', 'lk-al3', 'lk-profil'].forEach(id => { if (el(id)) el(id).onchange = simpan; });
         ceklis('lk-ceklis', {}, { nama: {}, salah: [] }); ceklis('lk-ceklis-lalu', {}, { nama: {}, salah: [] });
     }

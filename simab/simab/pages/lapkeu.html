@@ -62,6 +62,12 @@
     <div class="ios-panel p-5 mb-4">
       <div class="text-[15px] font-semibold mb-1">4. Penjelasan per pos (opsional, tersimpan di browser ini)</div>
       <div class="text-sm mb-2" style="color:var(--label-secondary)">Hanya pos yang bersaldo ditampilkan. Kosongkan bila belum siap; di Word akan ada penanda kuning untuk diisi.</div>
+      <div class="flex flex-wrap items-center gap-3 mb-3">
+        <button id="lk-btnJarwo" class="btn-ios px-3 py-2 text-sm font-semibold" style="background:var(--ios-blue);color:#fff"><i class="fa-solid fa-wand-magic-sparkles mr-1"></i>Minta Jarwo menyusun penjelasan</button>
+        <label class="text-sm"><input type="checkbox" id="lk-jarwo-timpa"> timpa yang sudah terisi</label>
+        <span id="lk-jarwo-status" class="text-sm"></span>
+      </div>
+      <div class="text-xs mb-3" style="color:var(--label-secondary)">Jarwo hanya memakai angka dari berkas Anda. Penyebab yang tidak terlihat dari angka ditandai [Isi penyebab: ...] agar Anda lengkapi; periksa semua alinea sebelum dipakai.</div>
       <div id="lk-penjelasan"></div>
     </div>
 
